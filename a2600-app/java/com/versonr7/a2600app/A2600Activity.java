@@ -19,9 +19,7 @@ import android.graphics.Color;
 public class A2600Activity extends Activity implements SurfaceHolder.Callback {
     private static final String TAG = "A2600";
 
-    static {
-        System.loadLibrary("a2600_app");
-    }
+    static { System.loadLibrary("a2600_app"); }
 
     public static native void nativeOnCreate();
     public static native void nativeOnSurfaceCreated(Surface surface);
@@ -37,166 +35,88 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
     public static native void nativeOnReset();
 
     private SurfaceView surfaceView;
-    private boolean running = false;
+    private volatile boolean running = false;      // ✅
+    private volatile boolean surfaceValid = false; // ✅
     private Thread renderThread;
+    private final Object threadLock = new Object();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Log.i(TAG, "Activity onCreate");
-
         FrameLayout rootLayout = new FrameLayout(this);
-
         surfaceView = new SurfaceView(this);
         surfaceView.getHolder().addCallback(this);
         surfaceView.setFocusableInTouchMode(true);
         surfaceView.requestFocus();
         rootLayout.addView(surfaceView, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-        ));
-
-        View controlsOverlay = createControlsOverlay();
-        rootLayout.addView(controlsOverlay, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-        ));
-
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        rootLayout.addView(createControlsOverlay(), new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(rootLayout);
         nativeOnCreate();
     }
 
-    private View createControlsOverlay() {
-    RelativeLayout overlay = new RelativeLayout(this);
-    
-    // 1. إنشاء الأزرار
-    Button btnUp = createTransparentButton("▲");
-    Button btnDown = createTransparentButton("▼");
-    Button btnLeft = createTransparentButton("◀");
-    Button btnRight = createTransparentButton("▶");
-    Button btnFire = createTransparentButton("🔥");
-    Button btnReset = createTransparentButton("RST");
-
-    // 2. ترتيب D-Pad في الزاوية اليسرى السفلى (GridLayout)
-    GridLayout dpadLayout = new GridLayout(this);
-    dpadLayout.setColumnCount(3);
-    dpadLayout.setRowCount(3);
-    RelativeLayout.LayoutParams dpadParams = new RelativeLayout.LayoutParams(
-            RelativeLayout.LayoutParams.WRAP_CONTENT, RelativeLayout.LayoutParams.WRAP_CONTENT
-    );
-    dpadParams.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
-    dpadParams.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
-    dpadParams.setMargins(80, 50, 0, 80);
-    dpadLayout.setLayoutParams(dpadParams);
-
-    dpadLayout.addView(new Space(this), new GridLayout.LayoutParams(GridLayout.spec(0), GridLayout.spec(0)));
-    dpadLayout.addView(btnUp, createGridParams(0, 1));
-    dpadLayout.addView(new Space(this), new GridLayout.LayoutParams(GridLayout.spec(0), GridLayout.spec(2)));
-    dpadLayout.addView(btnLeft, createGridParams(1, 0));
-    dpadLayout.addView(new Space(this), new GridLayout.LayoutParams(GridLayout.spec(1), GridLayout.spec(1)));
-    dpadLayout.addView(btnRight, createGridParams(1, 2));
-    dpadLayout.addView(new Space(this), new GridLayout.LayoutParams(GridLayout.spec(2), GridLayout.spec(0)));
-    dpadLayout.addView(btnDown, createGridParams(2, 1));
-    dpadLayout.addView(new Space(this), new GridLayout.LayoutParams(GridLayout.spec(2), GridLayout.spec(2)));
-
-    // 3. ترتيب زر النار في الزاوية اليمنى السفلى
-    RelativeLayout.LayoutParams fireParams = new RelativeLayout.LayoutParams(160, 160);
-    fireParams.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
-    fireParams.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
-    fireParams.setMargins(0, 0, 100, 100);
-    btnFire.setLayoutParams(fireParams);
-
-    // 4. ترتيب زر الـ Reset في الزاوية اليمنى العليا
-    RelativeLayout.LayoutParams resetParams = new RelativeLayout.LayoutParams(120, 120);
-    resetParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
-    resetParams.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
-    resetParams.setMargins(0, 80, 80, 0);
-    btnReset.setLayoutParams(resetParams);
-
-    // 5. إضافة كل شيء إلى الشاشة
-    overlay.addView(dpadLayout);
-    overlay.addView(btnFire);
-    overlay.addView(btnReset);
-
-    // 6. ربط الأزرار بالتحكم
-    btnUp.setOnTouchListener((v, event) -> { handleTouch(event, 1, 0, 0, 0, 0); return true; });
-    btnDown.setOnTouchListener((v, event) -> { handleTouch(event, 0, 1, 0, 0, 0); return true; });
-    btnLeft.setOnTouchListener((v, event) -> { handleTouch(event, 0, 0, 1, 0, 0); return true; });
-    btnRight.setOnTouchListener((v, event) -> { handleTouch(event, 0, 0, 0, 1, 0); return true; });
-    btnFire.setOnTouchListener((v, event) -> { handleTouch(event, 0, 0, 0, 0, 1); return true; });
-    
-    btnReset.setOnTouchListener((v, event) -> {
-        if (event.getAction() == MotionEvent.ACTION_DOWN) nativeOnReset();
-        return true;
-    });
-
-    return overlay;
+    private void startRenderThread() {
+        synchronized (threadLock) {
+            if (renderThread != null && renderThread.isAlive()) return;
+            running = true;
+            renderThread = new Thread(this::renderLoop, "ZA-Render");
+            renderThread.start();
+        }
     }
 
-    private Button createTransparentButton(String text) {
-    Button btn = new Button(this);
-    btn.setText(text);
-    btn.setTextSize(24);
-    // ✅ لون أسود شفاف (Alpha 100 من 255)
-    btn.setBackgroundColor(Color.argb(100, 0, 0, 0)); 
-    btn.setTextColor(Color.WHITE);
-    btn.setPadding(0, 0, 0, 0);
-    return btn;
-    }
-
-    private GridLayout.LayoutParams createGridParams(int row, int col) {
-        GridLayout.LayoutParams params = new GridLayout.LayoutParams(GridLayout.spec(row), GridLayout.spec(col));
-        params.width = 110;
-        params.height = 110;
-        return params;
-    }
-
-    private void handleTouch(MotionEvent event, int up, int down, int left, int right, int fire) {
-        if (event.getAction() == MotionEvent.ACTION_DOWN) {
-            nativeOnJoystick(up, down, left, right, fire);
-        } else if (event.getAction() == MotionEvent.ACTION_UP) {
-            nativeOnJoystick(0, 0, 0, 0, 0);
+    private void stopRenderThread() {
+        Thread t;
+        synchronized (threadLock) {
+            running = false;
+            t = renderThread;
+            renderThread = null;
+        }
+        if (t != null) {
+            try { t.join(2000); } catch (InterruptedException e) { Log.e(TAG, "join", e); }
         }
     }
 
     @Override
     protected void onPause() {
         super.onPause();
-        running = false;
-        if (renderThread != null) {
-            try { renderThread.join(100); } catch (InterruptedException e) { }
-        }
         nativeOnPause();
+        stopRenderThread();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         nativeOnResume();
+        if (surfaceValid) {                 // ✅ pause بدون هدم السطح → أعد البناء
+            nativeOnSurfaceCreated(surfaceView.getHolder().getSurface());
+            startRenderThread();
+        }
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        stopRenderThread();
         nativeOnDestroy();
     }
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         int code = event.getKeyCode();
-        int action = event.getAction();
-        boolean down = (action == KeyEvent.ACTION_DOWN);
-        boolean up = (action == KeyEvent.ACTION_UP);
-
+        boolean down = (event.getAction() == KeyEvent.ACTION_DOWN);
+        boolean up = (event.getAction() == KeyEvent.ACTION_UP);
         switch (code) {
-            case KeyEvent.KEYCODE_DPAD_UP: if (down) nativeOnJoystick(1, 0, 0, 0, 0); else if (up) nativeOnJoystick(0, 0, 0, 0, 0); return true;
-            case KeyEvent.KEYCODE_DPAD_DOWN: if (down) nativeOnJoystick(0, 1, 0, 0, 0); else if (up) nativeOnJoystick(0, 0, 0, 0, 0); return true;
-            case KeyEvent.KEYCODE_DPAD_LEFT: if (down) nativeOnJoystick(0, 0, 1, 0, 0); else if (up) nativeOnJoystick(0, 0, 0, 0, 0); return true;
-            case KeyEvent.KEYCODE_DPAD_RIGHT: if (down) nativeOnJoystick(0, 0, 0, 1, 0); else if (up) nativeOnJoystick(0, 0, 0, 0, 0); return true;
-            case KeyEvent.KEYCODE_BUTTON_A:
-            case KeyEvent.KEYCODE_BUTTON_X:
-            case KeyEvent.KEYCODE_BUTTON_Y:
-            case KeyEvent.KEYCODE_BUTTON_B: if (down) nativeOnJoystick(0, 0, 0, 0, 1); else if (up) nativeOnJoystick(0, 0, 0, 0, 0); return true;
-            case KeyEvent.KEYCODE_BUTTON_START:
-            case KeyEvent.KEYCODE_BUTTON_SELECT: if (down) nativeOnReset(); return true;
+            case KeyEvent.KEYCODE_DPAD_UP: if (down) nativeOnJoystick(1,0,0,0,0); else if (up) nativeOnJoystick(0,0,0,0,0); return true;
+            case KeyEvent.KEYCODE_DPAD_DOWN: if (down) nativeOnJoystick(0,1,0,0,0); else if (up) nativeOnJoystick(0,0,0,0,0); return true;
+            case KeyEvent.KEYCODE_DPAD_LEFT: if (down) nativeOnJoystick(0,0,1,0,0); else if (up) nativeOnJoystick(0,0,0,0,0); return true;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: if (down) nativeOnJoystick(0,0,0,1,0); else if (up) nativeOnJoystick(0,0,0,0,0); return true;
+            case KeyEvent.KEYCODE_BUTTON_A: case KeyEvent.KEYCODE_BUTTON_X:
+            case KeyEvent.KEYCODE_BUTTON_Y: case KeyEvent.KEYCODE_BUTTON_B:
+                if (down) nativeOnJoystick(0,0,0,0,1); else if (up) nativeOnJoystick(0,0,0,0,0); return true;
+            case KeyEvent.KEYCODE_BUTTON_START: case KeyEvent.KEYCODE_BUTTON_SELECT:
+                if (down) nativeOnReset(); return true;
         }
         return super.dispatchKeyEvent(event);
     }
@@ -206,26 +126,88 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
         if ((event.getSource() & android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK) {
             float x = event.getAxisValue(MotionEvent.AXIS_X);
             float y = event.getAxisValue(MotionEvent.AXIS_Y);
-            if (Math.abs(x) < 0.3f && Math.abs(y) < 0.3f) { nativeOnJoystick(0, 0, 0, 0, 0); return true; }
-            int u = (y < -0.5f) ? 1 : 0;
-            int d = (y > 0.5f) ? 1 : 0;
-            int l = (x < -0.5f) ? 1 : 0;
-            int r = (x > 0.5f) ? 1 : 0;
-            nativeOnJoystick(u, d, l, r, 0);
+            if (Math.abs(x) < 0.3f && Math.abs(y) < 0.3f) { nativeOnJoystick(0,0,0,0,0); return true; }
+            nativeOnJoystick((y<-0.5f)?1:0,(y>0.5f)?1:0,(x<-0.5f)?1:0,(x>0.5f)?1:0,0);
             return true;
         }
         return super.onGenericMotionEvent(event);
     }
 
-    // ✅ تم حذف onTouchEvent القديم بالكامل لأنه كان يسبب الجلچات
+    private View createControlsOverlay() {
+        RelativeLayout overlay = new RelativeLayout(this);
+        Button btnUp = createTransparentButton("▲");
+        Button btnDown = createTransparentButton("▼");
+        Button btnLeft = createTransparentButton("◀");
+        Button btnRight = createTransparentButton("▶");
+        Button btnFire = createTransparentButton("🔥");
+        Button btnReset = createTransparentButton("RST");
+
+        GridLayout dpadLayout = new GridLayout(this);
+        dpadLayout.setColumnCount(3); dpadLayout.setRowCount(3);
+        RelativeLayout.LayoutParams dpadParams = new RelativeLayout.LayoutParams(
+                RelativeLayout.LayoutParams.WRAP_CONTENT, RelativeLayout.LayoutParams.WRAP_CONTENT);
+        dpadParams.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+        dpadParams.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
+        dpadParams.setMargins(80,50,0,80);
+        dpadLayout.setLayoutParams(dpadParams);
+
+        dpadLayout.addView(new Space(this), new GridLayout.LayoutParams(GridLayout.spec(0), GridLayout.spec(0)));
+        dpadLayout.addView(btnUp, createGridParams(0,1));
+        dpadLayout.addView(new Space(this), new GridLayout.LayoutParams(GridLayout.spec(0), GridLayout.spec(2)));
+        dpadLayout.addView(btnLeft, createGridParams(1,0));
+        dpadLayout.addView(new Space(this), new GridLayout.LayoutParams(GridLayout.spec(1), GridLayout.spec(1)));
+        dpadLayout.addView(btnRight, createGridParams(1,2));
+        dpadLayout.addView(new Space(this), new GridLayout.LayoutParams(GridLayout.spec(2), GridLayout.spec(0)));
+        dpadLayout.addView(btnDown, createGridParams(2,1));
+        dpadLayout.addView(new Space(this), new GridLayout.LayoutParams(GridLayout.spec(2), GridLayout.spec(2)));
+
+        RelativeLayout.LayoutParams fireParams = new RelativeLayout.LayoutParams(160,160);
+        fireParams.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+        fireParams.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
+        fireParams.setMargins(0,0,100,100);
+        btnFire.setLayoutParams(fireParams);
+
+        RelativeLayout.LayoutParams resetParams = new RelativeLayout.LayoutParams(120,120);
+        resetParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+        resetParams.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
+        resetParams.setMargins(0,80,80,0);
+        btnReset.setLayoutParams(resetParams);
+
+        overlay.addView(dpadLayout); overlay.addView(btnFire); overlay.addView(btnReset);
+
+        btnUp.setOnTouchListener((v,e)->{ handleTouch(e,1,0,0,0,0); return true; });
+        btnDown.setOnTouchListener((v,e)->{ handleTouch(e,0,1,0,0,0); return true; });
+        btnLeft.setOnTouchListener((v,e)->{ handleTouch(e,0,0,1,0,0); return true; });
+        btnRight.setOnTouchListener((v,e)->{ handleTouch(e,0,0,0,1,0); return true; });
+        btnFire.setOnTouchListener((v,e)->{ handleTouch(e,0,0,0,0,1); return true; });
+        btnReset.setOnTouchListener((v,e)->{ if (e.getAction()==MotionEvent.ACTION_DOWN) nativeOnReset(); return true; });
+        return overlay;
+    }
+
+    private Button createTransparentButton(String text) {
+        Button btn = new Button(this);
+        btn.setText(text); btn.setTextSize(24);
+        btn.setBackgroundColor(Color.argb(100,0,0,0));
+        btn.setTextColor(Color.WHITE); btn.setPadding(0,0,0,0);
+        return btn;
+    }
+
+    private GridLayout.LayoutParams createGridParams(int row, int col) {
+        GridLayout.LayoutParams params = new GridLayout.LayoutParams(GridLayout.spec(row), GridLayout.spec(col));
+        params.width = 110; params.height = 110; return params;
+    }
+
+    private void handleTouch(MotionEvent event, int up, int down, int left, int right, int fire) {
+        if (event.getAction() == MotionEvent.ACTION_DOWN) nativeOnJoystick(up,down,left,right,fire);
+        else if (event.getAction() == MotionEvent.ACTION_UP) nativeOnJoystick(0,0,0,0,0);
+    }
 
     @Override
     public void surfaceCreated(SurfaceHolder holder) {
-        if (renderThread != null && renderThread.isAlive()) return;
+        stopRenderThread();                 // ✅ لا تتجاهل السطح الجديد
+        surfaceValid = true;
         nativeOnSurfaceCreated(holder.getSurface());
-        running = true;
-        renderThread = new Thread(this::renderLoop);
-        renderThread.start();
+        startRenderThread();
     }
 
     @Override
@@ -235,11 +217,8 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
 
     @Override
     public void surfaceDestroyed(SurfaceHolder holder) {
-        running = false;
-        if (renderThread != null) {
-            try { renderThread.join(); } catch (InterruptedException e) { }
-            renderThread = null;
-        }
+        surfaceValid = false;
+        stopRenderThread();
         nativeOnSurfaceDestroyed();
     }
 

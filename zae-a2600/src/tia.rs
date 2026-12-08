@@ -242,7 +242,7 @@ impl Tia {
         }
     }
 
-    pub fn read_register(&self, addr: u16) -> u8 {
+    pub fn read_register(&mut self, addr: u16) -> u8 {
         match addr {
             0x00 => {
                 if self.vblank {
@@ -252,14 +252,14 @@ impl Tia {
                 }
             }
             0x09 => self.colubk,
-            0x30 => self.cxm0p,
-            0x31 => self.cxm1p,
-            0x32 => self.cxp0fb,
-            0x33 => self.cxp1fb,
-            0x34 => self.cxm0fb,
-            0x35 => self.cxm1fb,
-            0x36 => self.cxblpf,
-            0x37 => self.cxppmm,
+            0x30 => { let v = self.cxm0p;  self.cxm0p = 0;  v }
+0x31 => { let v = self.cxm1p;  self.cxm1p = 0;  v }
+0x32 => { let v = self.cxp0fb; self.cxp0fb = 0; v }
+0x33 => { let v = self.cxp1fb; self.cxp1fb = 0; v }
+0x34 => { let v = self.cxm0fb; self.cxm0fb = 0; v }
+0x35 => { let v = self.cxm1fb; self.cxm1fb = 0; v }
+0x36 => { let v = self.cxblpf; self.cxblpf = 0; v }
+0x37 => { let v = self.cxppmm; self.cxppmm = 0; v }
             0x3C => self.inpt4,
             0x3D => 0x80,
             _ => 0,
@@ -411,8 +411,8 @@ impl Tia {
                 (self.pf0 >> (4 + bit_to_check)) & 1 != 0
             }
             4..=11 => {
-                let bit_to_check = bit_index - 4;
-                (self.pf1 >> bit_to_check) & 1 != 0
+    let bit_to_check = 7 - (bit_index - 4);   // ✅ كان: bit_index - 4
+    (self.pf1 >> bit_to_check) & 1 != 0
             }
             12..=19 => {
                 let bit_to_check = 7 - (bit_index - 12);
