@@ -1,7 +1,7 @@
 use zae_a2600::{cpu::Cpu, memory::Memory};
 
 fn main() {
-    let rom = include_bytes!("../../roms/Collect_NTSC.bin");
+    let rom = include_bytes!("../../roms/Pong2600.bin");
     let mut mem = Memory::new();
     mem.load_rom(rom);
 
@@ -9,14 +9,15 @@ fn main() {
     cpu.reset(&mut mem);
 
     println!("PC after reset: 0x{:04X}", cpu.pc);
-    println!("=== Testing collision with simulated input ===");
+    println!("=== Testing Pong (simplest game) ===");
 
     let mut total_cpu_cycles = 0u32;
     let mut frame = 0;
 
-    while frame < 100 {
-        if frame < 50 {
-            mem.set_joystick(false, false, true, false);
+    while frame < 30 {
+        // ✅ نحرك اللاعب 1 لليمين
+        if frame < 15 {
+            mem.set_joystick(false, false, false, true); // right
         } else {
             mem.set_joystick(false, false, false, false);
         }
@@ -39,19 +40,13 @@ fn main() {
             frame += 1;
             total_cpu_cycles = 0;
 
-            let any_coll = mem.tia.cxm0p | mem.tia.cxm1p | mem.tia.cxp0fb
-                | mem.tia.cxp1fb | mem.tia.cxm0fb | mem.tia.cxm1fb
-                | mem.tia.cxblpf | mem.tia.cxppmm;
-            
-            if any_coll != 0 {
-                // ✅ أضفنا PF2
-                println!("[F{}] COLLISION! hpos_p0={} PF0={:02X} PF1={:02X} PF2={:02X}", 
-                    frame, mem.tia.hpos_p0, mem.tia.pf0, mem.tia.pf1, mem.tia.pf2);
-            }
-
-            if frame % 10 == 0 {
-                println!("[F{}] hpos_p0={} PF0={:02X} PF1={:02X} PF2={:02X} coll={:02X}", 
-                    frame, mem.tia.hpos_p0, mem.tia.pf0, mem.tia.pf1, mem.tia.pf2, any_coll);
+            if frame % 5 == 0 {
+                let any_coll = mem.tia.cxm0p | mem.tia.cxm1p | mem.tia.cxp0fb
+                    | mem.tia.cxp1fb | mem.tia.cxm0fb | mem.tia.cxm1fb
+                    | mem.tia.cxblpf | mem.tia.cxppmm;
+                
+                println!("[F{}] hpos_p0={} hpos_p1={} coll={:02X}", 
+                    frame, mem.tia.hpos_p0, mem.tia.hpos_p1, any_coll);
             }
         }
     }

@@ -337,34 +337,32 @@ impl Tia {
         for _ in 0..tia_cycles {
             // 1. تأخير HMOVE
             if self.hmove_delay > 0 {
-                self.hmove_delay -= 1;
-                if self.hmove_delay == 0 {
-                    self.hmove_ripple = self.hmove_pending;
-                }
-            }
+    self.hmove_delay -= 1;
+    if self.hmove_delay == 0 {
+        self.hmove_ripple = 8;  // ✅ دائماً 8 دورات TIA
+    }
+}
 
-            // 2. التمشيط (بكسل واحد لكل دورة TIA)
-            if self.hmove_ripple > 0 {
-                self.hpos_p0 = self.hpos_p0.saturating_add(1);
-                self.hpos_p1 = self.hpos_p1.saturating_add(1);
-                self.hpos_m0 = self.hpos_m0.saturating_add(1);
-                self.hpos_m1 = self.hpos_m1.saturating_add(1);
-                self.hpos_bl = self.hpos_bl.saturating_add(1);
-                self.hmove_ripple -= 1;
-                if self.hmove_ripple == 0 {
-                    self.hmove_pending = 0;
-                }
-            } else if self.hmove_ripple < 0 {
-                self.hpos_p0 = self.hpos_p0.saturating_sub(1);
-                self.hpos_p1 = self.hpos_p1.saturating_sub(1);
-                self.hpos_m0 = self.hpos_m0.saturating_sub(1);
-                self.hpos_m1 = self.hpos_m1.saturating_sub(1);
-                self.hpos_bl = self.hpos_bl.saturating_sub(1);
-                self.hmove_ripple += 1;
-                if self.hmove_ripple == 0 {
-                    self.hmove_pending = 0;
-                }
-            }
+if self.hmove_ripple > 0 {
+    // ✅ الاتجاه يُحدد بـ hmove_pending
+    if self.hmove_pending > 0 {
+        self.hpos_p0 = self.hpos_p0.saturating_add(1);
+        self.hpos_p1 = self.hpos_p1.saturating_add(1);
+        self.hpos_m0 = self.hpos_m0.saturating_add(1);
+        self.hpos_m1 = self.hpos_m1.saturating_add(1);
+        self.hpos_bl = self.hpos_bl.saturating_add(1);
+    } else if self.hmove_pending < 0 {
+        self.hpos_p0 = self.hpos_p0.saturating_sub(1);
+        self.hpos_p1 = self.hpos_p1.saturating_sub(1);
+        self.hpos_m0 = self.hpos_m0.saturating_sub(1);
+        self.hpos_m1 = self.hpos_m1.saturating_sub(1);
+        self.hpos_bl = self.hpos_bl.saturating_sub(1);
+    }
+    self.hmove_ripple -= 1;
+    if self.hmove_ripple == 0 {
+        self.hmove_pending = 0;
+    }
+}
 
             // 3. تقدم المسح الضوئي
             self.cycle_in_scanline += 1;
@@ -395,7 +393,7 @@ impl Tia {
         }
     }
 
-    fn playfield_bit(&self, x: u32) -> bool {
+   pub fn playfield_bit(&self, x: u32) -> bool {
         let is_right_half = x >= 80;
         let reflect = (self.ctrlpf & 0x01) != 0;
         let col = if is_right_half && reflect {
