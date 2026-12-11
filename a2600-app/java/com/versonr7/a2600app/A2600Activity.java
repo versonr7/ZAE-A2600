@@ -41,21 +41,19 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
     private final Object threadLock = new Object();
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        Log.i(TAG, "Activity onCreate");
-        FrameLayout rootLayout = new FrameLayout(this);
-        surfaceView = new SurfaceView(this);
-        surfaceView.getHolder().addCallback(this);
-        surfaceView.setFocusableInTouchMode(true);
-        surfaceView.requestFocus();
-        rootLayout.addView(surfaceView, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        rootLayout.addView(createControlsOverlay(), new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        setContentView(rootLayout);
-        nativeOnCreate();
-    }
+protected void onCreate(Bundle savedInstanceState) {
+    super.onCreate(savedInstanceState);
+    Log.i(TAG, "Activity onCreate");
+    FrameLayout rootLayout = new FrameLayout(this);
+    surfaceView = new SurfaceView(this);
+    surfaceView.getHolder().addCallback(this);
+    rootLayout.addView(surfaceView, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+    rootLayout.addView(createControlsOverlay(), new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+    setContentView(rootLayout);
+    nativeOnCreate();
+}
 
     private void startRenderThread() {
         synchronized (threadLock) {
