@@ -151,6 +151,17 @@ fn hpos_from_cycle(tia_cycle: u32) -> u8 {
     }
 }
 
+fn hmove_value(value: u8) -> i8 {
+    let nibble = (value >> 4) & 0x0F;
+    if nibble < 8 {
+        nibble as i8
+    } else if nibble == 8 {
+        0
+    } else {
+        nibble as i8 - 16
+    }
+}
+
 pub struct Tia {
     pub scanline: u16,
     pub colubk: u8,
@@ -180,7 +191,11 @@ pub struct Tia {
     pub enam1: bool,
     pub refp0: bool,
     pub refp1: bool,
-    pub hmove_pending: i8,
+    pub hmove_pending_p0: i8,
+    pub hmove_pending_p1: i8,
+    pub hmove_pending_m0: i8,
+    pub hmove_pending_m1: i8,
+    pub hmove_pending_bl: i8,
     pub inpt4: u8,
     pub cxm0p: u8,
     pub cxm1p: u8,
@@ -226,7 +241,11 @@ impl Tia {
             enam1: false,
             refp0: false,
             refp1: false,
-            hmove_pending: 0,
+            hmove_pending_p0: 0,
+            hmove_pending_p1: 0,
+            hmove_pending_m0: 0,
+            hmove_pending_m1: 0,
+            hmove_pending_bl: 0,
             inpt4: 0x80,
             cxm0p: 0,
             cxm1p: 0,
@@ -243,28 +262,27 @@ impl Tia {
     }
 
     pub fn read_register(&mut self, addr: u16) -> u8 {
-    match addr {
-        0x00 => {
-            if self.vblank {
-                0x80
-            } else {
-                0x00
+        match addr {
+            0x00 => {
+                if self.vblank {
+                    0x80
+                } else {
+                    0x00
+                }
             }
+            0x09 => self.colubk,
+            0x30 => { let v = self.cxm0p;  self.cxm0p = 0;  v }
+            0x31 => { let v = self.cxm1p;  self.cxm1p = 0;  v }
+            0x32 => { let v = self.cxp0fb; self.cxp0fb = 0; v }
+            0x33 => { let v = self.cxp1fb; self.cxp1fb = 0; v }
+            0x34 => { let v = self.cxm0fb; self.cxm0fb = 0; v }
+            0x35 => { let v = self.cxm1fb; self.cxm1fb = 0; v }
+            0x36 => { let v = self.cxblpf; self.cxblpf = 0; v }
+            0x37 => { let v = self.cxppmm; self.cxppmm = 0; v }
+            0x3C => self.inpt4,
+            0x3D => 0x80,
+            _ => 0,
         }
-        0x09 => self.colubk,
-        // ✅ One-shot read: يقرأ ويمسح البت 7
-        0x30 => { let v = self.cxm0p;  self.cxm0p = 0;  v }
-        0x31 => { let v = self.cxm1p;  self.cxm1p = 0;  v }
-        0x32 => { let v = self.cxp0fb; self.cxp0fb = 0; v }
-        0x33 => { let v = self.cxp1fb; self.cxp1fb = 0; v }
-        0x34 => { let v = self.cxm0fb; self.cxm0fb = 0; v }
-        0x35 => { let v = self.cxm1fb; self.cxm1fb = 0; v }
-        0x36 => { let v = self.cxblpf; self.cxblpf = 0; v }
-        0x37 => { let v = self.cxppmm; self.cxppmm = 0; v }
-        0x3C => self.inpt4,
-        0x3D => 0x80,
-        _ => 0,
-    }
     }
 
     pub fn write_register(&mut self, addr: u16, value: u8) {
@@ -277,6 +295,11 @@ impl Tia {
                     self.cycle_in_scanline = 0;
                     self.hmove_latch = false;
                     self.hmove_ripple = 0;
+                    self.hmove_pending_p0 = 0;
+                    self.hmove_pending_p1 = 0;
+                    self.hmove_pending_m0 = 0;
+                    self.hmove_pending_m1 = 0;
+                    self.hmove_pending_bl = 0;
                 }
             }
             0x01 => self.vblank = value & 0x02 != 0,
@@ -303,76 +326,70 @@ impl Tia {
             0x1D => self.enam0 = value & 0x02 != 0,
             0x1E => self.enam1 = value & 0x02 != 0,
             0x1F => self.enabl = value & 0x02 != 0,
-            0x20 | 0x21 | 0x22 | 0x23 | 0x24 => {
-                let nibble = (value >> 4) & 0x0F;
-                self.hmove_pending = if nibble < 8 {
-                    nibble as i8
-                } else if nibble == 8 {
-                    0
-                } else {
-                    nibble as i8 - 16
-                };
-            }
+            0x20 => { self.hmove_pending_p0 = hmove_value(value); }
+            0x21 => { self.hmove_pending_p1 = hmove_value(value); }
+            0x22 => { self.hmove_pending_m0 = hmove_value(value); }
+            0x23 => { self.hmove_pending_m1 = hmove_value(value); }
+            0x24 => { self.hmove_pending_bl = hmove_value(value); }
             0x2A => {
                 self.hmove_latch = true;
-                self.hmove_delay = 6; // ✅ 6 دورات TIA = دورتان CPU
+                self.hmove_delay = 6;
             }
             0x2B => {
-                self.hmove_pending = 0;
+                self.hmove_pending_p0 = 0;
+                self.hmove_pending_p1 = 0;
+                self.hmove_pending_m0 = 0;
+                self.hmove_pending_m1 = 0;
+                self.hmove_pending_bl = 0;
                 self.hmove_delay = 0;
                 self.hmove_ripple = 0;
                 self.hmove_latch = false;
             }
-          0x2C => {
-    // ✅ CXCLR: مسح جميع سجلات التصادم
-    self.cxm0p = 0; self.cxm1p = 0; self.cxp0fb = 0; self.cxp1fb = 0;
-    self.cxm0fb = 0; self.cxm1fb = 0; self.cxblpf = 0; self.cxppmm = 0;
-          }
+            0x2C => {
+                self.cxm0p = 0; self.cxm1p = 0; self.cxp0fb = 0; self.cxp1fb = 0;
+                self.cxm0fb = 0; self.cxm1fb = 0; self.cxblpf = 0; self.cxppmm = 0;
+            }
             _ => {}
         }
     }
 
-    /// ⚠️ [Cycle-Accurate] تتقدم TIA بعدد من دورات TIA (دورة بدورة).
     pub fn tick_cycle(&mut self, tia_cycles: u32) {
-        for _ in 0..tia_cycles {
-            // 1. تأخير HMOVE
-            if self.hmove_delay > 0 {
-    self.hmove_delay -= 1;
-    if self.hmove_delay == 0 {
-        self.hmove_ripple = 8;  // ✅ دائماً 8 دورات TIA
-    }
-}
-
-if self.hmove_ripple > 0 {
-    // ✅ الاتجاه يُحدد بـ hmove_pending
-    if self.hmove_pending > 0 {
-        self.hpos_p0 = self.hpos_p0.saturating_add(1);
-        self.hpos_p1 = self.hpos_p1.saturating_add(1);
-        self.hpos_m0 = self.hpos_m0.saturating_add(1);
-        self.hpos_m1 = self.hpos_m1.saturating_add(1);
-        self.hpos_bl = self.hpos_bl.saturating_add(1);
-    } else if self.hmove_pending < 0 {
-        self.hpos_p0 = self.hpos_p0.saturating_sub(1);
-        self.hpos_p1 = self.hpos_p1.saturating_sub(1);
-        self.hpos_m0 = self.hpos_m0.saturating_sub(1);
-        self.hpos_m1 = self.hpos_m1.saturating_sub(1);
-        self.hpos_bl = self.hpos_bl.saturating_sub(1);
-    }
-    self.hmove_ripple -= 1;
-    if self.hmove_ripple == 0 {
-        self.hmove_pending = 0;
-    }
-}
-
-            // 3. تقدم المسح الضوئي
-            self.cycle_in_scanline += 1;
-            if self.cycle_in_scanline >= SCANLINE_CYCLES {
-                self.cycle_in_scanline = 0;
-                self.hmove_latch = false;
-                self.hmove_ripple = 0;
-                self.end_of_scanline();
+    for _ in 0..tia_cycles {
+        if self.hmove_delay > 0 {
+            self.hmove_delay -= 1;
+            if self.hmove_delay == 0 {
+                self.hmove_ripple = 8;
             }
         }
+
+        if self.hmove_ripple > 0 {
+            if self.hmove_pending_p0 > 0 { self.hpos_p0 = self.hpos_p0.saturating_add(1); self.hmove_pending_p0 -= 1; }
+            else if self.hmove_pending_p0 < 0 { self.hpos_p0 = self.hpos_p0.saturating_sub(1); self.hmove_pending_p0 += 1; }
+            
+            if self.hmove_pending_p1 > 0 { self.hpos_p1 = self.hpos_p1.saturating_add(1); self.hmove_pending_p1 -= 1; }
+            else if self.hmove_pending_p1 < 0 { self.hpos_p1 = self.hpos_p1.saturating_sub(1); self.hmove_pending_p1 += 1; }
+            
+            if self.hmove_pending_m0 > 0 { self.hpos_m0 = self.hpos_m0.saturating_add(1); self.hmove_pending_m0 -= 1; }
+            else if self.hmove_pending_m0 < 0 { self.hpos_m0 = self.hpos_m0.saturating_sub(1); self.hmove_pending_m0 += 1; }
+            
+            if self.hmove_pending_m1 > 0 { self.hpos_m1 = self.hpos_m1.saturating_add(1); self.hmove_pending_m1 -= 1; }
+            else if self.hmove_pending_m1 < 0 { self.hpos_m1 = self.hpos_m1.saturating_sub(1); self.hmove_pending_m1 += 1; }
+            
+            if self.hmove_pending_bl > 0 { self.hpos_bl = self.hpos_bl.saturating_add(1); self.hmove_pending_bl -= 1; }
+            else if self.hmove_pending_bl < 0 { self.hpos_bl = self.hpos_bl.saturating_sub(1); self.hmove_pending_bl += 1; }
+            
+            self.hmove_ripple -= 1;
+        }
+
+        self.cycle_in_scanline += 1;
+        if self.cycle_in_scanline >= SCANLINE_CYCLES {
+            self.cycle_in_scanline = 0;
+            self.hmove_latch = false;
+            self.hmove_ripple = 0;
+            // ✅ لا تصفّر hmove_pending هنا! تبقى حتى HMOVE أو HMCLR
+            self.end_of_scanline();
+        }
+    }
     }
 
     fn end_of_scanline(&mut self) {
@@ -393,7 +410,7 @@ if self.hmove_ripple > 0 {
         }
     }
 
-   pub fn playfield_bit(&self, x: u32) -> bool {
+    pub fn playfield_bit(&self, x: u32) -> bool {
         let is_right_half = x >= 80;
         let reflect = (self.ctrlpf & 0x01) != 0;
         let col = if is_right_half && reflect {
@@ -410,8 +427,8 @@ if self.hmove_ripple > 0 {
                 (self.pf0 >> (4 + bit_to_check)) & 1 != 0
             }
             4..=11 => {
-    let bit_to_check = 7 - (bit_index - 4);   // ✅ كان: bit_index - 4
-    (self.pf1 >> bit_to_check) & 1 != 0
+                let bit_to_check = 7 - (bit_index - 4);
+                (self.pf1 >> bit_to_check) & 1 != 0
             }
             12..=19 => {
                 let bit_to_check = 7 - (bit_index - 12);
@@ -447,19 +464,13 @@ if self.hmove_ripple > 0 {
                 if score_mode {
                     if x < FB_WIDTH / 2 {
                         let (c0r, c0g, c0b) = self.get_color(self.colup0);
-                        r = c0r;
-                        g = c0g;
-                        b = c0b;
+                        r = c0r; g = c0g; b = c0b;
                     } else {
                         let (c1r, c1g, c1b) = self.get_color(self.colup1);
-                        r = c1r;
-                        g = c1g;
-                        b = c1b;
+                        r = c1r; g = c1g; b = c1b;
                     }
                 } else {
-                    r = pr;
-                    g = pg;
-                    b = pb;
+                    r = pr; g = pg; b = pb;
                 }
             }
             let mut is_p0 = false;
@@ -468,9 +479,7 @@ if self.hmove_ripple > 0 {
                 if (0..8).contains(&dx) {
                     let bit = if self.refp0 { dx } else { 7 - dx };
                     if (self.grp0 >> bit) & 1 != 0 {
-                        r = p0r;
-                        g = p0g;
-                        b = p0b;
+                        r = p0r; g = p0g; b = p0b;
                         is_p0 = true;
                     }
                 }
@@ -481,9 +490,7 @@ if self.hmove_ripple > 0 {
                 if (0..8).contains(&dx) {
                     let bit = if self.refp1 { dx } else { 7 - dx };
                     if (self.grp1 >> bit) & 1 != 0 {
-                        r = p1r;
-                        g = p1g;
-                        b = p1b;
+                        r = p1r; g = p1g; b = p1b;
                         is_p1 = true;
                     }
                 }
@@ -492,9 +499,7 @@ if self.hmove_ripple > 0 {
             if self.enabl {
                 let dx = x as i32 - self.hpos_bl as i32;
                 if (0..2).contains(&dx) {
-                    r = pr;
-                    g = pg;
-                    b = pb;
+                    r = pr; g = pg; b = pb;
                     is_bl = true;
                 }
             }
@@ -502,9 +507,7 @@ if self.hmove_ripple > 0 {
             if self.enam0 {
                 let dx = x as i32 - self.hpos_m0 as i32;
                 if (0..2).contains(&dx) {
-                    r = p0r;
-                    g = p0g;
-                    b = p0b;
+                    r = p0r; g = p0g; b = p0b;
                     is_m0 = true;
                 }
             }
@@ -512,39 +515,19 @@ if self.hmove_ripple > 0 {
             if self.enam1 {
                 let dx = x as i32 - self.hpos_m1 as i32;
                 if (0..2).contains(&dx) {
-                    r = p1r;
-                    g = p1g;
-                    b = p1b;
+                    r = p1r; g = p1g; b = p1b;
                     is_m1 = true;
                 }
             }
-            if is_p0 && is_p1 {
-                self.cxppmm |= 0x80;
-            }
-            if is_p0 && is_pf {
-                self.cxp0fb |= 0x80;
-            }
-            if is_p0 && is_bl {
-                self.cxp0fb |= 0x40;
-            }
-            if is_p1 && is_pf {
-                self.cxp1fb |= 0x80;
-            }
-            if is_p1 && is_bl {
-                self.cxp1fb |= 0x40;
-            }
-            if is_m0 && is_m1 {
-                self.cxppmm |= 0x40;
-            }
-            if is_m0 && is_p1 {
-                self.cxm0p |= 0x80;
-            }
-            if is_m1 && is_p0 {
-                self.cxm1p |= 0x80;
-            }
-            if is_bl && is_pf {
-                self.cxblpf |= 0x80;
-            }
+            if is_p0 && is_p1 { self.cxppmm |= 0x80; }
+            if is_p0 && is_pf { self.cxp0fb |= 0x80; }
+            if is_p0 && is_bl { self.cxp0fb |= 0x40; }
+            if is_p1 && is_pf { self.cxp1fb |= 0x80; }
+            if is_p1 && is_bl { self.cxp1fb |= 0x40; }
+            if is_m0 && is_m1 { self.cxppmm |= 0x40; }
+            if is_m0 && is_p1 { self.cxm0p |= 0x80; }
+            if is_m1 && is_p0 { self.cxm1p |= 0x80; }
+            if is_bl && is_pf { self.cxblpf |= 0x80; }
 
             let idx = base + x * 4;
             self.framebuffer[idx] = r;

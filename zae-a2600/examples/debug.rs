@@ -1,7 +1,7 @@
 use zae_a2600::{cpu::Cpu, memory::Memory};
 
 fn main() {
-    let rom = include_bytes!("../../roms/Pong2600.bin");
+    let rom = include_bytes!("../../roms/adventure.bin");
     let mut mem = Memory::new();
     mem.load_rom(rom);
 
@@ -9,14 +9,19 @@ fn main() {
     cpu.reset(&mut mem);
 
     println!("PC after reset: 0x{:04X}", cpu.pc);
-    println!("=== Testing Pong (simplest game) ===");
+    println!("=== Monitoring all TIA writes (first 5 frames) ===");
+
+    mem.trace_fn = Some(|reg, val, sl, cyc| {
+        if reg < 0x40 {
+            println!("[TIA W] sl={} cyc={} reg=0x{:02X} val=0x{:02X}", sl, cyc, reg, val);
+        }
+    });
 
     let mut total_cpu_cycles = 0u32;
     let mut frame = 0;
 
-    while frame < 30 {
-        // ✅ نحرك اللاعب 1 لليمين
-        if frame < 15 {
+    while frame < 5 {
+        if frame < 3 {
             mem.set_joystick(false, false, false, true); // right
         } else {
             mem.set_joystick(false, false, false, false);
@@ -39,15 +44,7 @@ fn main() {
         if total_cpu_cycles >= 19912 {
             frame += 1;
             total_cpu_cycles = 0;
-
-            if frame % 5 == 0 {
-                let any_coll = mem.tia.cxm0p | mem.tia.cxm1p | mem.tia.cxp0fb
-                    | mem.tia.cxp1fb | mem.tia.cxm0fb | mem.tia.cxm1fb
-                    | mem.tia.cxblpf | mem.tia.cxppmm;
-                
-                println!("[F{}] hpos_p0={} hpos_p1={} coll={:02X}", 
-                    frame, mem.tia.hpos_p0, mem.tia.hpos_p1, any_coll);
-            }
+            println!("[F{}] hpos_p0={}", frame, mem.tia.hpos_p0);
         }
     }
 
