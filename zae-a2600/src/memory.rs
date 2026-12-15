@@ -132,30 +132,6 @@ impl Memory {
 
     /// ✅ تصحيح: يستخدم البتات 4-7 (Player 0)، وليس 0-3 (Player 1)    
     pub fn set_joystick(&mut self, up: bool, down: bool, left: bool, right: bool) {
-        let mut s = self.swcha; // ✅ قراءة القيمة الحالية بدلاً من مسحها
-        if up {
-            s &= !0x10;
-        } else {
-            s |= 0x10;
-        }
-        if down {
-            s &= !0x20;
-        } else {
-            s |= 0x20;
-        }
-        if left {
-            s &= !0x40;
-        } else {
-            s |= 0x40;
-        }
-        if right {
-            s &= !0x80;
-        } else {
-            s |= 0x80;
-        }
-        self.swcha = s;
-    }
-    pub fn set_joystick(&mut self, up: bool, down: bool, left: bool, right: bool) {
     let mut s = self.swcha;
     if up {
         s &= !0x10;
