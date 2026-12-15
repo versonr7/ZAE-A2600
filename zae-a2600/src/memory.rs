@@ -155,29 +155,29 @@ impl Memory {
         }
         self.swcha = s;
     }
-    pub fn set_joystick_p2(&mut self, up: bool, down: bool, left: bool, right: bool) {
-        let mut s = self.swcha;
-        if up {
-            s &= !0x01;
-        } else {
-            s |= 0x01;
-        }
-        if down {
-            s &= !0x02;
-        } else {
-            s |= 0x02;
-        }
-        if left {
-            s &= !0x04;
-        } else {
-            s |= 0x04;
-        }
-        if right {
-            s &= !0x08;
-        } else {
-            s |= 0x08;
-        }
-        self.swcha = s;
+    pub fn set_joystick(&mut self, up: bool, down: bool, left: bool, right: bool) {
+    let mut s = self.swcha;
+    if up {
+        s &= !0x10;
+    } else {
+        s |= 0x10;
+    }
+    if down {
+        s &= !0x20;
+    } else {
+        s |= 0x20;
+    }
+    if left {
+        s &= !0x80;  // ✅ بت 7 = LEFT
+    } else {
+        s |= 0x80;
+    }
+    if right {
+        s &= !0x40;  // ✅ بت 6 = RIGHT
+    } else {
+        s |= 0x40;
+    }
+    self.swcha = s;
     }
 
     pub fn set_fire(&mut self, pressed: bool) {
