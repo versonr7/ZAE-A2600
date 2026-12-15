@@ -6,3 +6,5 @@
 .DS_Store
 *.spv
 .cargo/
+build/
+roms/testcard.asm
