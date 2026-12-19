@@ -153,13 +153,20 @@ fn hpos_from_cycle(tia_cycle: u32) -> u8 {
 
 fn hmove_value(value: u8) -> i8 {
     let nibble = (value >> 4) & 0x0F;
-    if nibble < 8 {
+    let signed = if nibble < 8 {
         nibble as i8
-    } else if nibble == 8 {
-        0
     } else {
         nibble as i8 - 16
-    }
+    };
+    -signed
+}
+
+fn wrap_add(pos: u8) -> u8 {
+    if pos >= 159 { 0 } else { pos + 1 }
+}
+
+fn wrap_sub(pos: u8) -> u8 {
+    if pos == 0 { 159 } else { pos - 1 }
 }
 
 pub struct Tia {
@@ -261,15 +268,21 @@ impl Tia {
         }
     }
 
-    pub fn read_register(&mut self, addr: u16) -> u8 {
-        match addr {
-            0x00 => {
-                if self.vblank {
-                    0x80
-                } else {
-                    0x00
-                }
-            }
+        pub fn read_register(&mut self, addr: u16) -> u8 {
+        match addr & 0x0F {
+            0x00 => self.cxm0p,
+            0x01 => self.cxm1p,
+            0x02 => self.cxp0fb,
+            0x03 => self.cxp1fb,
+            0x04 => self.cxm0fb,
+            0x05 => self.cxm1fb,
+            0x06 => self.cxblpf,
+            0x07 => self.cxppmm,
+            0x0C => self.inpt4,
+            0x0D => 0x80,
+            _ => 0,
+        }
+    }
             0x09 => self.colubk,
             0x30 => { let v = self.cxm0p;  self.cxm0p = 0;  v }
             0x31 => { let v = self.cxm1p;  self.cxm1p = 0;  v }
@@ -362,22 +375,22 @@ impl Tia {
             }
         }
 
-        if self.hmove_ripple > 0 {
-            if self.hmove_pending_p0 > 0 { self.hpos_p0 = self.hpos_p0.saturating_add(1); self.hmove_pending_p0 -= 1; }
-            else if self.hmove_pending_p0 < 0 { self.hpos_p0 = self.hpos_p0.saturating_sub(1); self.hmove_pending_p0 += 1; }
-            
-            if self.hmove_pending_p1 > 0 { self.hpos_p1 = self.hpos_p1.saturating_add(1); self.hmove_pending_p1 -= 1; }
-            else if self.hmove_pending_p1 < 0 { self.hpos_p1 = self.hpos_p1.saturating_sub(1); self.hmove_pending_p1 += 1; }
-            
-            if self.hmove_pending_m0 > 0 { self.hpos_m0 = self.hpos_m0.saturating_add(1); self.hmove_pending_m0 -= 1; }
-            else if self.hmove_pending_m0 < 0 { self.hpos_m0 = self.hpos_m0.saturating_sub(1); self.hmove_pending_m0 += 1; }
-            
-            if self.hmove_pending_m1 > 0 { self.hpos_m1 = self.hpos_m1.saturating_add(1); self.hmove_pending_m1 -= 1; }
-            else if self.hmove_pending_m1 < 0 { self.hpos_m1 = self.hpos_m1.saturating_sub(1); self.hmove_pending_m1 += 1; }
-            
-            if self.hmove_pending_bl > 0 { self.hpos_bl = self.hpos_bl.saturating_add(1); self.hmove_pending_bl -= 1; }
-            else if self.hmove_pending_bl < 0 { self.hpos_bl = self.hpos_bl.saturating_sub(1); self.hmove_pending_bl += 1; }
-            
+                if self.hmove_ripple > 0 {
+            if self.hmove_pending_p0 > 0 { self.hpos_p0 = wrap_add(self.hpos_p0); self.hmove_pending_p0 -= 1; }
+            else if self.hmove_pending_p0 < 0 { self.hpos_p0 = wrap_sub(self.hpos_p0); self.hmove_pending_p0 += 1; }
+
+            if self.hmove_pending_p1 > 0 { self.hpos_p1 = wrap_add(self.hpos_p1); self.hmove_pending_p1 -= 1; }
+            else if self.hmove_pending_p1 < 0 { self.hpos_p1 = wrap_sub(self.hpos_p1); self.hmove_pending_p1 += 1; }
+
+            if self.hmove_pending_m0 > 0 { self.hpos_m0 = wrap_add(self.hpos_m0); self.hmove_pending_m0 -= 1; }
+            else if self.hmove_pending_m0 < 0 { self.hpos_m0 = wrap_sub(self.hpos_m0); self.hmove_pending_m0 += 1; }
+
+            if self.hmove_pending_m1 > 0 { self.hpos_m1 = wrap_add(self.hpos_m1); self.hmove_pending_m1 -= 1; }
+            else if self.hmove_pending_m1 < 0 { self.hpos_m1 = wrap_sub(self.hpos_m1); self.hmove_pending_m1 += 1; }
+
+            if self.hmove_pending_bl > 0 { self.hpos_bl = wrap_add(self.hpos_bl); self.hmove_pending_bl -= 1; }
+            else if self.hmove_pending_bl < 0 { self.hpos_bl = wrap_sub(self.hpos_bl); self.hmove_pending_bl += 1; }
+
             self.hmove_ripple -= 1;
         }
 
@@ -421,18 +434,16 @@ impl Tia {
             x
         };
         let bit_index = col / 4;
-        match bit_index {
+                match bit_index {
             0..=3 => {
-                let bit_to_check = 3 - bit_index;
-                (self.pf0 >> (4 + bit_to_check)) & 1 != 0
+                (self.pf0 >> (4 + bit_index)) & 1 != 0
             }
             4..=11 => {
                 let bit_to_check = 7 - (bit_index - 4);
                 (self.pf1 >> bit_to_check) & 1 != 0
             }
             12..=19 => {
-                let bit_to_check = 7 - (bit_index - 12);
-                (self.pf2 >> bit_to_check) & 1 != 0
+                (self.pf2 >> (bit_index - 12)) & 1 != 0
             }
             _ => false,
         }

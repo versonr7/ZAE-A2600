@@ -143,15 +143,15 @@ impl Memory {
     } else {
         s |= 0x20;
     }
-    if left {
-        s &= !0x80;  // ✅ بت 7 = LEFT
-    } else {
-        s |= 0x80;
-    }
-    if right {
-        s &= !0x40;  // ✅ بت 6 = RIGHT
+        if left {
+        s &= !0x40; // بت 6 = LEFT
     } else {
         s |= 0x40;
+    }
+    if right {
+        s &= !0x80; // بت 7 = RIGHT
+    } else {
+        s |= 0x80;
     }
     self.swcha = s;
     }

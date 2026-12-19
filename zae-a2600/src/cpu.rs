@@ -217,6 +217,18 @@ impl Cpu {
         }
     }
 
+      fn branch(&mut self, mem: &mut Memory, cond: bool) -> u8 {
+        let off = self.fetch_relative(mem);
+        if cond {
+            let old_pc = self.pc;
+            self.pc = self.pc.wrapping_add(off as u16);
+            let page_crossed = (old_pc & 0xFF00) != (self.pc & 0xFF00);
+            3 + page_crossed as u8
+        } else {
+            2
+        }
+    }
+
     fn execute(&mut self, opcode: u8, mem: &mut Memory) -> u8 {
         match opcode {
             0xA9 => { let v = self.immediate(mem); self.a = v; self.set_z_n(v); 2 }
@@ -235,8 +247,8 @@ impl Cpu {
             0x4C => { let a = self.absolute(mem); self.pc = a; 3 }
             0x20 => { let target = self.absolute(mem); let ret = self.pc.wrapping_sub(1); self.push_word(mem, ret); self.pc = target; 6 }
             0x60 => { self.pc = self.pull_word(mem).wrapping_add(1); 6 }
-            0xF0 => { let off = self.fetch_relative(mem); if self.get_flag(Self::Z) { self.pc = self.pc.wrapping_add(off as u16); 4 } else { 3 } }
-            0xD0 => { let off = self.fetch_relative(mem); if !self.get_flag(Self::Z) { self.pc = self.pc.wrapping_add(off as u16); 4 } else { 3 } }
+            0xF0 => self.branch(mem, self.get_flag(Self::Z)),
+            0xD0 => self.branch(mem, !self.get_flag(Self::Z)),
             0x18 => { self.set_flag(Self::C, false); 2 }
             0x38 => { self.set_flag(Self::C, true); 2 }
             0xE8 => { self.x = self.x.wrapping_add(1); self.set_z_n(self.x); 2 }
@@ -263,10 +275,14 @@ impl Cpu {
             0xEE => { let a = self.absolute(mem); let v = self.read_byte(mem, a).wrapping_add(1); self.write_byte(mem, a, v); self.set_z_n(v); 6 }
             0xC6 => { let a = self.zero_page(mem); let v = self.read_byte(mem, a).wrapping_sub(1); self.write_byte(mem, a, v); self.set_z_n(v); 5 }
             0xCE => { let a = self.absolute(mem); let v = self.read_byte(mem, a).wrapping_sub(1); self.write_byte(mem, a, v); self.set_z_n(v); 6 }
-            0x6C => {
+                        0x6C => {
                 let addr_ptr = self.absolute(mem);
                 let lo = self.read_byte(mem, addr_ptr) as u16;
-                let hi_addr = if lo == 0x00FF { addr_ptr & 0xFF00 } else { addr_ptr + 1 };
+                let hi_addr = if (addr_ptr & 0x00FF) == 0x00FF {
+                    addr_ptr & 0xFF00
+                } else {
+                    addr_ptr.wrapping_add(1)
+                };
                 let hi = self.read_byte(mem, hi_addr) as u16;
                 self.pc = (hi << 8) | lo;
                 5
@@ -299,12 +315,12 @@ impl Cpu {
             0xF1 => { let (a, c) = self.indirect_y(mem); let v = self.read_byte(mem, a); self.sbc(v); 5 + c as u8 }
             0x24 => { let a = self.zero_page(mem); let v = self.read_byte(mem, a); self.bit(v); 3 }
             0x2C => { let a = self.absolute(mem); let v = self.read_byte(mem, a); self.bit(v); 4 }
-            0x10 => { let off = self.fetch_relative(mem); if !self.get_flag(Self::N) { self.pc = self.pc.wrapping_add(off as u16); 4 } else { 3 } }
-            0x30 => { let off = self.fetch_relative(mem); if self.get_flag(Self::N) { self.pc = self.pc.wrapping_add(off as u16); 4 } else { 3 } }
-            0x50 => { let off = self.fetch_relative(mem); if !self.get_flag(Self::V) { self.pc = self.pc.wrapping_add(off as u16); 4 } else { 3 } }
-            0x70 => { let off = self.fetch_relative(mem); if self.get_flag(Self::V) { self.pc = self.pc.wrapping_add(off as u16); 4 } else { 3 } }
-            0x90 => { let off = self.fetch_relative(mem); if !self.get_flag(Self::C) { self.pc = self.pc.wrapping_add(off as u16); 4 } else { 3 } }
-            0xB0 => { let off = self.fetch_relative(mem); if self.get_flag(Self::C) { self.pc = self.pc.wrapping_add(off as u16); 4 } else { 3 } }
+            0x10 => self.branch(mem, !self.get_flag(Self::N)),
+            0x30 => self.branch(mem, self.get_flag(Self::N)),
+            0x50 => self.branch(mem, !self.get_flag(Self::V)),
+            0x70 => self.branch(mem, self.get_flag(Self::V)),
+            0x90 => self.branch(mem, !self.get_flag(Self::C)),
+            0xB0 => self.branch(mem, self.get_flag(Self::C)),
             0xA2 => { let v = self.immediate(mem); self.x = v; self.set_z_n(v); 2 }
             0xA6 => { let a = self.zero_page(mem); let v = self.read_byte(mem, a); self.x = v; self.set_z_n(v); 3 }
             0xB6 => { let a = self.zero_page_y(mem); let v = self.read_byte(mem, a); self.x = v; self.set_z_n(v); 4 }
