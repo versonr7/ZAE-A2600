@@ -138,16 +138,19 @@ pub const FB_WIDTH: usize = 160;
 pub const FB_HEIGHT: usize = 192;
 pub const FB_SIZE: usize = FB_WIDTH * FB_HEIGHT * 4;
 
-fn hpos_from_cycle(tia_cycle: u32) -> u8 {
+fn hpos_player(tia_cycle: u32) -> u8 {
     if tia_cycle < 68 {
         3
     } else {
-        let px = tia_cycle - 68;
-        if px > 159 {
-            159
-        } else {
-            px as u8
-        }
+        ((tia_cycle - 68 + 5) % 160) as u8
+    }
+}
+
+fn hpos_missile_ball(tia_cycle: u32) -> u8 {
+    if tia_cycle < 68 {
+        2
+    } else {
+        ((tia_cycle - 68 + 4) % 160) as u8
     }
 }
 
@@ -315,11 +318,11 @@ impl Tia {
             0x0D => self.pf0 = value,
             0x0E => self.pf1 = value,
             0x0F => self.pf2 = value,
-            0x10 => self.hpos_p0 = hpos_from_cycle(self.cycle_in_scanline),
-            0x11 => self.hpos_p1 = hpos_from_cycle(self.cycle_in_scanline),
-            0x12 => self.hpos_m0 = hpos_from_cycle(self.cycle_in_scanline),
-            0x13 => self.hpos_m1 = hpos_from_cycle(self.cycle_in_scanline),
-            0x14 => self.hpos_bl = hpos_from_cycle(self.cycle_in_scanline),
+            0x10 => self.hpos_p0 = hpos_player(self.cycle_in_scanline),
+            0x11 => self.hpos_p1 = hpos_player(self.cycle_in_scanline),
+            0x12 => self.hpos_m0 = hpos_missile_ball(self.cycle_in_scanline),
+            0x13 => self.hpos_m1 = hpos_missile_ball(self.cycle_in_scanline),
+            0x14 => self.hpos_bl = hpos_missile_ball(self.cycle_in_scanline),
             0x1B => self.grp0 = value,
             0x1C => self.grp1 = value,
             0x1D => self.enam0 = value & 0x02 != 0,

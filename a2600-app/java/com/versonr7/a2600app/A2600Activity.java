@@ -8,6 +8,8 @@ import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
 import android.util.Log;
 import android.widget.Button;
 import android.widget.FrameLayout;
@@ -44,6 +46,14 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
 protected void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
     Log.i(TAG, "Activity onCreate");
+
+    // 1. إعدادات النافذة الأساسية تأتي أولاً قبل أي شيء
+    requestWindowFeature(Window.FEATURE_NO_TITLE);
+    getWindow().setFlags(
+            WindowManager.LayoutParams.FLAG_FULLSCREEN,
+            WindowManager.LayoutParams.FLAG_FULLSCREEN);
+
+    // 2. بناء الواجهة والعناصر
     FrameLayout rootLayout = new FrameLayout(this);
     surfaceView = new SurfaceView(this);
     surfaceView.getHolder().addCallback(this);
@@ -51,7 +61,19 @@ protected void onCreate(Bundle savedInstanceState) {
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
     rootLayout.addView(createControlsOverlay(), new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+    // 3. تعيين الواجهة للنشاط
     setContentView(rootLayout);
+
+    // 4. إخفاء أشرطة النظام بعد تعيين الواجهة
+    getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            | View.SYSTEM_UI_FLAG_FULLSCREEN
+            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+
     nativeOnCreate();
 }
 
@@ -226,5 +248,18 @@ protected void onCreate(Bundle savedInstanceState) {
             try { Thread.sleep(16); } catch (InterruptedException e) { break; }
         }
         nativeOnRenderThreadExit();
+    }
+      @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    | View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+        }
     }
 }
