@@ -15,6 +15,7 @@ za-math = { path = "../../ZAVOGLES-GUI/za-math" }
 za-sys = { path = "../../ZAVOGLES-GUI/za-sys" }
 za-gles = { path = "../../ZAVOGLES-GUI/za-gles" }
 za-xmb = { path = "../../ZAVOGLES-GUI/za-xmb" }
+za-audio = { path = "../../ZAVOGLES-GUI/za-audio" }
 zae-a2600 = { path = "../zae-a2600" }
 heapless = "0.9.3"
 libm = "0.2.16"
