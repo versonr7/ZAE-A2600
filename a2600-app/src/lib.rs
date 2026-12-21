@@ -9,6 +9,7 @@ use za_gles::{BatchRenderer, GlContext, Texture};
 use za_math::{Color, Mat4, Rect};
 use za_sys::NativeWindow;
 use zae_a2600::{cpu::Cpu, memory::Memory};
+use za_audio::AudioOutput;
 
 // ===== LOGGING =====
 #[macro_export]
@@ -72,6 +73,9 @@ static SCREEN_TEX: AtomicPtr<Texture> = AtomicPtr::new(core::ptr::null_mut());
 static mut MEM_STORAGE: MaybeUninit<Memory> = MaybeUninit::uninit();
 static mut CPU_STORAGE: MaybeUninit<Cpu> = MaybeUninit::uninit();
 static EMU_INITIALIZED: AtomicBool = AtomicBool::new(false);
+static mut AUDIO_STORAGE: MaybeUninit<AudioOutput> = MaybeUninit::uninit();
+static AUDIO: AtomicPtr<AudioOutput> = AtomicPtr::new(core::ptr::null_mut());
+static AUDIO_TRIED: AtomicBool = AtomicBool::new(false);
 
 #[no_mangle]
 pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeOnReset(
@@ -100,11 +104,16 @@ pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeOnRenderThreadE
             core::ptr::drop_in_place(BATCH_STORAGE.as_mut_ptr());
             BATCH.store(core::ptr::null_mut(), Ordering::Release);
         }
+              if !AUDIO.load(Ordering::Relaxed).is_null() {
+            core::ptr::drop_in_place(AUDIO_STORAGE.as_mut_ptr());
+            AUDIO.store(core::ptr::null_mut(), Ordering::Release);
+        }
         if !GL_CTX.load(Ordering::Relaxed).is_null() {
             core::ptr::drop_in_place(GL_CTX_STORAGE.as_mut_ptr());
             GL_CTX.store(core::ptr::null_mut(), Ordering::Release);
         }
         INITIALIZED.store(false, Ordering::Release);
+        AUDIO_TRIED.store(false, Ordering::Release);
     }
 }
 
@@ -307,7 +316,33 @@ pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeOnFrame(
         // --- ⚠️ [Cycle-Accurate] تشغيل إطار واحد (19912 دورة CPU) ---
         let mem = &mut *MEM_STORAGE.as_mut_ptr();
         let cpu = &mut *CPU_STORAGE.as_mut_ptr();
-        cpu.run_for_cycles(mem, 19912);
+                cpu.run_for_cycles(mem, 19912);
+
+        if AUDIO.load(Ordering::Acquire).is_null() && !AUDIO_TRIED.swap(true, Ordering::AcqRel) {
+            match AudioOutput::new(zae_a2600::tia::AUDIO_SAMPLE_RATE as i32) {
+                Ok(out) => {
+                    AUDIO_STORAGE.write(out);
+                    AUDIO.store(AUDIO_STORAGE.as_mut_ptr(), Ordering::Release);
+                    logfox!("A2600", "AAudio started at 44100Hz");
+                }
+                Err(e) => {
+                    logfox!("A2600", "ERROR: AAudio failed: {}", e);
+                }
+            }
+        }
+
+        let audio_ptr = AUDIO.load(Ordering::Acquire);
+        if !audio_ptr.is_null() {
+            let mut pcm = [0i16; 1024];
+            let mut count = 0;
+            while count < pcm.len() && mem.tia.audio_available() > 0 {
+                pcm[count] = mem.tia.pop_audio_sample();
+                count += 1;
+            }
+            if count > 0 {
+                (*audio_ptr).write_i16(&pcm[..count]);
+            }
+        }
 
         let tex_ptr = SCREEN_TEX.load(Ordering::Acquire);
         if !tex_ptr.is_null() {
