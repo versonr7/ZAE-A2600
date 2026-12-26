@@ -33,6 +33,54 @@ macro_rules! logfox {
 static RUNNING: AtomicBool = AtomicBool::new(false);
 static WIDTH: AtomicI32 = AtomicI32::new(0);
 static HEIGHT: AtomicI32 = AtomicI32::new(0);
+
+// ===== EXTERNAL ROM LOADER (zero-alloc, lock-free) =====
+const MAX_ROM_SIZE: usize = 65536;
+static mut PENDING_ROM_BUF: [u8; MAX_ROM_SIZE] = [0; MAX_ROM_SIZE];
+static PENDING_ROM_LEN: AtomicU32 = AtomicU32::new(0);
+
+#[no_mangle]
+pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeRomBegin(
+    _env: *mut c_void,
+    _class: *mut c_void,
+) {
+    PENDING_ROM_LEN.store(0, Ordering::Release);
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeRomWrite8(
+    _env: *mut c_void,
+    _class: *mut c_void,
+    offset: i32,
+    packed: i64,
+    count: i32,
+) {
+    if offset < 0 || count <= 0 {
+        return;
+    }
+    let off = offset as usize;
+    let cnt = (count as usize).min(8);
+    if off >= MAX_ROM_SIZE {
+        return;
+    }
+    let bytes = (packed as u64).to_le_bytes();
+    let end = (off + cnt).min(MAX_ROM_SIZE);
+    unsafe {
+        let len = end - off;
+        PENDING_ROM_BUF[off..end].copy_from_slice(&bytes[..len]);
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeRomCommit(
+    _env: *mut c_void,
+    _class: *mut c_void,
+    len: i32,
+) {
+    if len > 0 && (len as usize) <= MAX_ROM_SIZE {
+        PENDING_ROM_LEN.store(len as u32, Ordering::Release);
+    }
+}
 static INITIALIZED: AtomicBool = AtomicBool::new(false);
 static FRAME_LOCK: AtomicBool = AtomicBool::new(false);
 
@@ -282,7 +330,18 @@ pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeOnFrame(
         ctx.update_viewport(w as i32, h as i32);
         ctx.clear();
 
-        if !EMU_INITIALIZED.load(Ordering::Acquire) {
+        let pending_len = PENDING_ROM_LEN.swap(0, Ordering::AcqRel) as usize;
+        if pending_len > 0 && pending_len <= MAX_ROM_SIZE {
+            let mut mem = Memory::new();
+            mem.load_rom(&PENDING_ROM_BUF[..pending_len]);
+            MEM_STORAGE.write(mem);
+
+            let mut cpu = Cpu::new();
+            cpu.reset(&mut *MEM_STORAGE.as_mut_ptr());
+            CPU_STORAGE.write(cpu);
+            EMU_INITIALIZED.store(true, Ordering::Release);
+            logfox!("A2600", "Loaded external ROM: {} bytes", pending_len);
+        } else if !EMU_INITIALIZED.load(Ordering::Acquire) {
             let mut mem = Memory::new();
             let rom = include_bytes!("../../roms/Collect_NTSC.bin");
             mem.load_rom(rom);
