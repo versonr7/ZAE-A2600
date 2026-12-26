@@ -93,7 +93,7 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
         synchronized (threadLock) {
             if (renderThread != null && renderThread.isAlive()) return;
             running = true;
-            renderThread = new Thread(this::renderLoop, "ZA-Render");
+            renderThread = new Thread(null, this::renderLoop, "ZA-Render", 8 * 1024 * 1024);
             renderThread.start();
         }
     }

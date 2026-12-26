@@ -330,20 +330,9 @@ pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeOnFrame(
         ctx.update_viewport(w as i32, h as i32);
         ctx.clear();
 
-        let pending_len = PENDING_ROM_LEN.swap(0, Ordering::AcqRel) as usize;
-        if pending_len > 0 && pending_len <= MAX_ROM_SIZE {
+        #[inline(never)]
+        unsafe fn init_emu_with_rom(rom: &[u8]) {
             let mut mem = Memory::new();
-            mem.load_rom(&PENDING_ROM_BUF[..pending_len]);
-            MEM_STORAGE.write(mem);
-
-            let mut cpu = Cpu::new();
-            cpu.reset(&mut *MEM_STORAGE.as_mut_ptr());
-            CPU_STORAGE.write(cpu);
-            EMU_INITIALIZED.store(true, Ordering::Release);
-            logfox!("A2600", "Loaded external ROM: {} bytes", pending_len);
-        } else if !EMU_INITIALIZED.load(Ordering::Acquire) {
-            let mut mem = Memory::new();
-            let rom = include_bytes!("../../roms/Collect_NTSC.bin");
             mem.load_rom(rom);
             MEM_STORAGE.write(mem);
 
@@ -351,6 +340,15 @@ pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeOnFrame(
             cpu.reset(&mut *MEM_STORAGE.as_mut_ptr());
             CPU_STORAGE.write(cpu);
             EMU_INITIALIZED.store(true, Ordering::Release);
+        }
+
+        let pending_len = PENDING_ROM_LEN.swap(0, Ordering::AcqRel) as usize;
+        if pending_len > 0 && pending_len <= MAX_ROM_SIZE {
+            init_emu_with_rom(&PENDING_ROM_BUF[..pending_len]);
+            logfox!("A2600", "Loaded external ROM: {} bytes", pending_len);
+        } else if !EMU_INITIALIZED.load(Ordering::Acquire) {
+            let rom = include_bytes!("../../roms/Collect_NTSC.bin");
+            init_emu_with_rom(rom);
         }
 
         {
