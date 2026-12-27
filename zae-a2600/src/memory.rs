@@ -40,25 +40,25 @@ impl Memory {
     }
 
     pub fn load_rom(&mut self, data: &[u8]) {
-    let len = data.len();
-    if len == 4096 {
-        // روم 4K (حجم كامل)
-        self.rom.copy_from_slice(data);
-    } else if len == 2048 {
-        // روم 2K (يُعكس مرتين لملء 4K)
-        self.rom[..2048].copy_from_slice(data);
-        self.rom[2048..4096].copy_from_slice(data);
-    } else if len == 1024 {
-        // روم 1K (يُعكس 4 مرات لملء 4K)
-        self.rom[..1024].copy_from_slice(data);
-        self.rom[1024..2048].copy_from_slice(data);
-        self.rom[2048..3072].copy_from_slice(data);
-        self.rom[3072..4096].copy_from_slice(data);
-    } else {
-        // روم بحجم غير معروف (نأخذ أول 4K فقط)
-        let copy_len = len.min(4096);
-        self.rom[..copy_len].copy_from_slice(&data[..copy_len]);
-    }
+        let len = data.len();
+        if len == 4096 {
+            // روم 4K (حجم كامل)
+            self.rom.copy_from_slice(data);
+        } else if len == 2048 {
+            // روم 2K (يُعكس مرتين لملء 4K)
+            self.rom[..2048].copy_from_slice(data);
+            self.rom[2048..4096].copy_from_slice(data);
+        } else if len == 1024 {
+            // روم 1K (يُعكس 4 مرات لملء 4K)
+            self.rom[..1024].copy_from_slice(data);
+            self.rom[1024..2048].copy_from_slice(data);
+            self.rom[2048..3072].copy_from_slice(data);
+            self.rom[3072..4096].copy_from_slice(data);
+        } else {
+            // روم بحجم غير معروف (نأخذ أول 4K فقط)
+            let copy_len = len.min(4096);
+            self.rom[..copy_len].copy_from_slice(&data[..copy_len]);
+        }
     }
 
     fn riot_read(&self, addr: u16) -> u8 {
@@ -132,32 +132,62 @@ impl Memory {
 
     /// ✅ تصحيح: يستخدم البتات 4-7 (Player 0)، وليس 0-3 (Player 1)    
     pub fn set_joystick(&mut self, up: bool, down: bool, left: bool, right: bool) {
-    let mut s = self.swcha;
-    if up {
-        s &= !0x10;
-    } else {
-        s |= 0x10;
-    }
-    if down {
-        s &= !0x20;
-    } else {
-        s |= 0x20;
-    }
+        let mut s = self.swcha;
+        if up {
+            s &= !0x10;
+        } else {
+            s |= 0x10;
+        }
+        if down {
+            s &= !0x20;
+        } else {
+            s |= 0x20;
+        }
         if left {
-        s &= !0x40; // بت 6 = LEFT
-    } else {
-        s |= 0x40;
-    }
-    if right {
-        s &= !0x80; // بت 7 = RIGHT
-    } else {
-        s |= 0x80;
-    }
-    self.swcha = s;
+            s &= !0x40; // بت 6 = LEFT
+        } else {
+            s |= 0x40;
+        }
+        if right {
+            s &= !0x80; // بت 7 = RIGHT
+        } else {
+            s |= 0x80;
+        }
+        self.swcha = s;
     }
 
     pub fn set_fire(&mut self, pressed: bool) {
         self.tia.inpt4 = if pressed { 0x00 } else { 0x80 };
+    }
+
+    /// Player 2 (bits 0-3 of SWCHA, active-low)
+    pub fn set_joystick_p2(&mut self, up: bool, down: bool, left: bool, right: bool) {
+        let mut s = self.swcha;
+        if up {
+            s &= !0x01;
+        } else {
+            s |= 0x01;
+        }
+        if down {
+            s &= !0x02;
+        } else {
+            s |= 0x02;
+        }
+        if left {
+            s &= !0x04;
+        } else {
+            s |= 0x04;
+        }
+        if right {
+            s &= !0x08;
+        } else {
+            s |= 0x08;
+        }
+        self.swcha = s;
+    }
+
+    pub fn set_fire_p2(&mut self, pressed: bool) {
+        self.tia.inpt5 = if pressed { 0x00 } else { 0x80 };
     }
 
     pub fn set_select(&mut self, pressed: bool) {
@@ -177,32 +207,32 @@ impl Memory {
     }
 
     pub fn read(&mut self, addr: u16) -> u8 {
-    let a = addr & 0x1FFF;
-    match a {
-        0x0000..=0x007F => self.tia.read_register(a & 0x3F),
-        0x0080..=0x00FF => self.ram[(a & 0x7F) as usize],
-        0x0100..=0x017F => self.tia.read_register(a & 0x3F),  // ✅ أضف هذا
-        0x0180..=0x01FF => self.ram[(a & 0x7F) as usize],
-        0x0200..=0x027F => self.riot_read(a),                 // ✅ أضف هذا
-        0x0280..=0x02FF => self.riot_read(a),
-        0x1000..=0x1FFF => self.rom[(a & 0x0FFF) as usize],
-        _ => 0,
-    }
+        let a = addr & 0x1FFF;
+        match a {
+            0x0000..=0x007F => self.tia.read_register(a & 0x3F),
+            0x0080..=0x00FF => self.ram[(a & 0x7F) as usize],
+            0x0100..=0x017F => self.tia.read_register(a & 0x3F), // ✅ أضف هذا
+            0x0180..=0x01FF => self.ram[(a & 0x7F) as usize],
+            0x0200..=0x027F => self.riot_read(a), // ✅ أضف هذا
+            0x0280..=0x02FF => self.riot_read(a),
+            0x1000..=0x1FFF => self.rom[(a & 0x0FFF) as usize],
+            _ => 0,
+        }
     }
 
     pub fn write(&mut self, addr: u16, value: u8) {
-    let a = addr & 0x1FFF;
-    if let Some(f) = self.trace_fn {
-        f(a, value, self.tia.scanline, self.tia.cycle_in_scanline);
-    }
-    match a {
-        0x0000..=0x007F => self.tia.write_register(a & 0x3F, value),
-        0x0080..=0x00FF => self.ram[(a & 0x7F) as usize] = value,
-        0x0100..=0x017F => self.tia.write_register(a & 0x3F, value),  // ✅ أضف هذا
-        0x0180..=0x01FF => self.ram[(a & 0x7F) as usize] = value,
-        0x0200..=0x027F => self.riot_write(a, value),                 // ✅ أضف هذا
-        0x0280..=0x02FF => self.riot_write(a, value),
-        _ => {}
-    }
+        let a = addr & 0x1FFF;
+        if let Some(f) = self.trace_fn {
+            f(a, value, self.tia.scanline, self.tia.cycle_in_scanline);
+        }
+        match a {
+            0x0000..=0x007F => self.tia.write_register(a & 0x3F, value),
+            0x0080..=0x00FF => self.ram[(a & 0x7F) as usize] = value,
+            0x0100..=0x017F => self.tia.write_register(a & 0x3F, value), // ✅ أضف هذا
+            0x0180..=0x01FF => self.ram[(a & 0x7F) as usize] = value,
+            0x0200..=0x027F => self.riot_write(a, value), // ✅ أضف هذا
+            0x0280..=0x02FF => self.riot_write(a, value),
+            _ => {}
+        }
     }
 }

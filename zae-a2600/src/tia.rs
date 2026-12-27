@@ -343,6 +343,7 @@ pub struct Tia {
     pub hmove_pending_m1: i8,
     pub hmove_pending_bl: i8,
     pub inpt4: u8,
+    pub inpt5: u8,
     pub cxm0p: u8,
     pub cxm1p: u8,
     pub cxp0fb: u8,
@@ -400,6 +401,7 @@ impl Tia {
             hmove_pending_m1: 0,
             hmove_pending_bl: 0,
             inpt4: 0x80,
+            inpt5: 0x80,
             cxm0p: 0,
             cxm1p: 0,
             cxp0fb: 0,
@@ -432,7 +434,7 @@ impl Tia {
             0x06 => self.cxblpf,
             0x07 => self.cxppmm,
             0x0C => self.inpt4,
-            0x0D => 0x80,
+            0x0D => self.inpt5,
             _ => 0,
         }
     }

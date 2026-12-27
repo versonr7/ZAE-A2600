@@ -7,6 +7,7 @@ import android.os.Bundle;
 import android.widget.Toast;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import android.view.Choreographer;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.Surface;
@@ -43,16 +44,28 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
     public static native void nativeOnFrame();
     public static native void nativeOnRenderThreadExit();
     public static native void nativeOnJoystick(int up, int down, int left, int right, int fire);
+    public static native void nativeOnJoystickP2(int up, int down, int left, int right, int fire);
     public static native void nativeOnReset();
+    public static native void nativeOnSelect();
     public static native void nativeRomBegin();
     public static native void nativeRomWrite8(int offset, long packed, int count);
     public static native void nativeRomCommit(int len);
 
     private SurfaceView surfaceView;
-    private volatile boolean running = false;      // ✅
-    private volatile boolean surfaceValid = false; // ✅
+    private volatile boolean running = false;
+    private volatile boolean surfaceValid = false;
+    private volatile boolean twoPlayerMode = false;
     private Thread renderThread;
     private final Object threadLock = new Object();
+    private final Object frameLock = new Object();
+    private volatile boolean frameReady = false;
+    private long lastFrameNs = 0L;
+    private static final long MIN_FRAME_INTERVAL_NS = 14_000_000L;
+    private Choreographer.FrameCallback frameCallback;
+    private View p2ControlsGroup;
+    private Button btnFireP1Ref;
+    private Button btnFireP2Ref;
+    private Button btnToggle2P;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -93,9 +106,31 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
         synchronized (threadLock) {
             if (renderThread != null && renderThread.isAlive()) return;
             running = true;
+            frameReady = false;
+            lastFrameNs = 0L;
             renderThread = new Thread(null, this::renderLoop, "ZA-Render", 8 * 1024 * 1024);
             renderThread.start();
         }
+        runOnUiThread(() -> {
+            if (frameCallback == null) {
+                frameCallback = new Choreographer.FrameCallback() {
+                    @Override
+                    public void doFrame(long frameTimeNanos) {
+                        if (!running) return;
+                        if (lastFrameNs == 0L || (frameTimeNanos - lastFrameNs) >= MIN_FRAME_INTERVAL_NS) {
+                            lastFrameNs = frameTimeNanos;
+                            synchronized (frameLock) {
+                                frameReady = true;
+                                frameLock.notifyAll();
+                            }
+                        }
+                        Choreographer.getInstance().postFrameCallback(this);
+                    }
+                };
+            }
+            Choreographer.getInstance().removeFrameCallback(frameCallback);
+            Choreographer.getInstance().postFrameCallback(frameCallback);
+        });
     }
 
     private void stopRenderThread() {
@@ -105,6 +140,15 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
             t = renderThread;
             renderThread = null;
         }
+        synchronized (frameLock) {
+            frameReady = true;
+            frameLock.notifyAll();
+        }
+        runOnUiThread(() -> {
+            if (frameCallback != null) {
+                Choreographer.getInstance().removeFrameCallback(frameCallback);
+            }
+        });
         if (t != null) {
             try {
                 t.join(2000);
@@ -198,7 +242,10 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
         Button btnRight = createTransparentButton("▶");
         Button btnFire = createTransparentButton("🔥");
         Button btnReset = createTransparentButton("RST");
+        Button btnSelect = createTransparentButton("SEL");
         Button btnRom = createTransparentButton("ROM");
+        btnToggle2P = createTransparentButton("1P");
+        btnFireP1Ref = btnFire;
 
         GridLayout dpadLayout = new GridLayout(this);
         dpadLayout.setColumnCount(3);
@@ -240,17 +287,102 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
         romParams.setMargins(80,80,0,0);
         btnRom.setLayoutParams(romParams);
 
+        RelativeLayout.LayoutParams selParams = new RelativeLayout.LayoutParams(120,120);
+        selParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+        selParams.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
+        selParams.setMargins(0,80,220,0);
+        btnSelect.setLayoutParams(selParams);
+
+        RelativeLayout.LayoutParams p2BtnParams = new RelativeLayout.LayoutParams(120,120);
+        p2BtnParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+        p2BtnParams.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
+        p2BtnParams.setMargins(240,80,0,0);
+        btnToggle2P.setLayoutParams(p2BtnParams);
+
+        // Player 2 Controls (shown only in 2P mode)
+        Button p2Up = createTransparentButton("▲");
+        Button p2Down = createTransparentButton("▼");
+        Button p2Left = createTransparentButton("◀");
+        Button p2Right = createTransparentButton("▶");
+        btnFireP2Ref = createTransparentButton("🔥");
+
+        GridLayout p2Dpad = new GridLayout(this);
+        p2Dpad.setColumnCount(3);
+        p2Dpad.setRowCount(3);
+        RelativeLayout.LayoutParams p2DpadParams = new RelativeLayout.LayoutParams(
+            RelativeLayout.LayoutParams.WRAP_CONTENT, RelativeLayout.LayoutParams.WRAP_CONTENT);
+        p2DpadParams.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+        p2DpadParams.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
+        p2DpadParams.setMargins(0,50,80,80);
+        p2Dpad.setLayoutParams(p2DpadParams);
+        p2Dpad.addView(new Space(this), new GridLayout.LayoutParams(GridLayout.spec(0), GridLayout.spec(0)));
+        p2Dpad.addView(p2Up, createGridParams(0,1));
+        p2Dpad.addView(new Space(this), new GridLayout.LayoutParams(GridLayout.spec(0), GridLayout.spec(2)));
+        p2Dpad.addView(p2Left, createGridParams(1,0));
+        p2Dpad.addView(new Space(this), new GridLayout.LayoutParams(GridLayout.spec(1), GridLayout.spec(1)));
+        p2Dpad.addView(p2Right, createGridParams(1,2));
+        p2Dpad.addView(new Space(this), new GridLayout.LayoutParams(GridLayout.spec(2), GridLayout.spec(0)));
+        p2Dpad.addView(p2Down, createGridParams(2,1));
+        p2Dpad.addView(new Space(this), new GridLayout.LayoutParams(GridLayout.spec(2), GridLayout.spec(2)));
+        p2Dpad.setVisibility(View.GONE);
+        p2ControlsGroup = p2Dpad;
+
+        RelativeLayout.LayoutParams fire2Params = new RelativeLayout.LayoutParams(150,150);
+        fire2Params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+        fire2Params.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
+        fire2Params.setMargins(0,0,440,100);
+        btnFireP2Ref.setLayoutParams(fire2Params);
+        btnFireP2Ref.setVisibility(View.GONE);
+
+        overlay.addView(p2Dpad);
+        overlay.addView(btnFireP2Ref);
         overlay.addView(btnReset);
+        overlay.addView(btnSelect);
         overlay.addView(btnRom);
+        overlay.addView(btnToggle2P);
 
         btnUp.setOnTouchListener((v,e)-> { handleTouch(e,1,0,0,0,0); return true; });
         btnDown.setOnTouchListener((v,e)-> { handleTouch(e,0,1,0,0,0); return true; });
         btnLeft.setOnTouchListener((v,e)-> { handleTouch(e,0,0,1,0,0); return true; });
         btnRight.setOnTouchListener((v,e)-> { handleTouch(e,0,0,0,1,0); return true; });
         btnFire.setOnTouchListener((v,e)-> { handleTouch(e,0,0,0,0,1); return true; });
+
+        p2Up.setOnTouchListener((v,e)-> { handleTouchP2(e,1,0,0,0,0); return true; });
+        p2Down.setOnTouchListener((v,e)-> { handleTouchP2(e,0,1,0,0,0); return true; });
+        p2Left.setOnTouchListener((v,e)-> { handleTouchP2(e,0,0,1,0,0); return true; });
+        p2Right.setOnTouchListener((v,e)-> { handleTouchP2(e,0,0,0,1,0); return true; });
+        btnFireP2Ref.setOnTouchListener((v,e)-> { handleTouchP2(e,0,0,0,0,1); return true; });
+
         btnReset.setOnTouchListener((v,e)-> { if (e.getAction()==MotionEvent.ACTION_DOWN) nativeOnReset(); return true; });
+        btnSelect.setOnTouchListener((v,e)-> { if (e.getAction()==MotionEvent.ACTION_DOWN) nativeOnSelect(); return true; });
         btnRom.setOnTouchListener((v,e)-> { if (e.getAction()==MotionEvent.ACTION_DOWN) openRomPicker(); return true; });
+        btnToggle2P.setOnTouchListener((v,e)-> {
+            if (e.getAction() == MotionEvent.ACTION_DOWN) toggleTwoPlayerMode();
+            return true;
+        });
         return overlay;
+    }
+
+    private void toggleTwoPlayerMode() {
+        twoPlayerMode = !twoPlayerMode;
+        btnToggle2P.setText(twoPlayerMode ? "2P" : "1P");
+        btnToggle2P.setBackgroundColor(twoPlayerMode ? Color.argb(180, 0, 120, 215) : Color.argb(100, 0, 0, 0));
+        if (p2ControlsGroup != null) p2ControlsGroup.setVisibility(twoPlayerMode ? View.VISIBLE : View.GONE);
+        if (btnFireP2Ref != null) btnFireP2Ref.setVisibility(twoPlayerMode ? View.VISIBLE : View.GONE);
+        if (btnFireP1Ref != null) {
+            RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(
+                twoPlayerMode ? 150 : 160, twoPlayerMode ? 150 : 160);
+            lp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+            if (twoPlayerMode) {
+                lp.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
+                lp.setMargins(440, 0, 0, 100);
+            } else {
+                lp.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
+                lp.setMargins(0, 0, 100, 100);
+                nativeOnJoystickP2(0, 0, 0, 0, 0);
+            }
+            btnFireP1Ref.setLayoutParams(lp);
+        }
     }
 
     private void openRomPicker() {
@@ -318,8 +450,15 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
     }
 
     private void handleTouch(MotionEvent event, int up, int down, int left, int right, int fire) {
-        if (event.getAction() == MotionEvent.ACTION_DOWN) nativeOnJoystick(up,down,left,right,fire);
-        else if (event.getAction() == MotionEvent.ACTION_UP) nativeOnJoystick(0,0,0,0,0);
+        int a = event.getActionMasked();
+        if (a == MotionEvent.ACTION_DOWN) nativeOnJoystick(up,down,left,right,fire);
+        else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) nativeOnJoystick(0,0,0,0,0);
+    }
+
+    private void handleTouchP2(MotionEvent event, int up, int down, int left, int right, int fire) {
+        int a = event.getActionMasked();
+        if (a == MotionEvent.ACTION_DOWN) nativeOnJoystickP2(up,down,left,right,fire);
+        else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) nativeOnJoystickP2(0,0,0,0,0);
     }
 
     @Override
@@ -344,12 +483,18 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
 
     private void renderLoop() {
         while (running) {
-            nativeOnFrame();
-            try {
-                Thread.sleep(16);
-            } catch (InterruptedException e) {
-                break;
+            synchronized (frameLock) {
+                while (running && !frameReady) {
+                    try {
+                        frameLock.wait(50);
+                    } catch (InterruptedException e) {
+                        break;
+                    }
+                }
+                frameReady = false;
             }
+            if (!running) break;
+            nativeOnFrame();
         }
         nativeOnRenderThreadExit();
     }

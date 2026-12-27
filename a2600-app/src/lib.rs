@@ -114,7 +114,13 @@ static JOY_DOWN: AtomicBool = AtomicBool::new(false);
 static JOY_LEFT: AtomicBool = AtomicBool::new(false);
 static JOY_RIGHT: AtomicBool = AtomicBool::new(false);
 static JOY_FIRE: AtomicBool = AtomicBool::new(false);
+static JOY2_UP: AtomicBool = AtomicBool::new(false);
+static JOY2_DOWN: AtomicBool = AtomicBool::new(false);
+static JOY2_LEFT: AtomicBool = AtomicBool::new(false);
+static JOY2_RIGHT: AtomicBool = AtomicBool::new(false);
+static JOY2_FIRE: AtomicBool = AtomicBool::new(false);
 static RESET_FRAMES: AtomicU32 = AtomicU32::new(0);
+static SELECT_FRAMES: AtomicU32 = AtomicU32::new(0);
 
 static mut SCREEN_TEX_STORAGE: MaybeUninit<Texture> = MaybeUninit::uninit();
 static SCREEN_TEX: AtomicPtr<Texture> = AtomicPtr::new(core::ptr::null_mut());
@@ -132,6 +138,32 @@ pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeOnReset(
 ) {
     logfox!("A2600", "RESET pressed");
     RESET_FRAMES.store(30, Ordering::Release);
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeOnSelect(
+    _env: *mut c_void,
+    _class: *mut c_void,
+) {
+    logfox!("A2600", "SELECT pressed");
+    SELECT_FRAMES.store(20, Ordering::Release);
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeOnJoystickP2(
+    _env: *mut c_void,
+    _class: *mut c_void,
+    up: i32,
+    down: i32,
+    left: i32,
+    right: i32,
+    fire: i32,
+) {
+    JOY2_UP.store(up != 0, Ordering::Release);
+    JOY2_DOWN.store(down != 0, Ordering::Release);
+    JOY2_LEFT.store(left != 0, Ordering::Release);
+    JOY2_RIGHT.store(right != 0, Ordering::Release);
+    JOY2_FIRE.store(fire != 0, Ordering::Release);
 }
 
 #[no_mangle]
@@ -361,12 +393,28 @@ pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeOnFrame(
             );
             mem.set_fire(JOY_FIRE.load(Ordering::Acquire));
 
+            mem.set_joystick_p2(
+                JOY2_UP.load(Ordering::Acquire),
+                JOY2_DOWN.load(Ordering::Acquire),
+                JOY2_LEFT.load(Ordering::Acquire),
+                JOY2_RIGHT.load(Ordering::Acquire),
+            );
+            mem.set_fire_p2(JOY2_FIRE.load(Ordering::Acquire));
+
             let cnt = RESET_FRAMES.load(Ordering::Acquire);
             if cnt > 0 {
                 mem.set_reset(true);
                 RESET_FRAMES.store(cnt - 1, Ordering::Release);
             } else {
                 mem.set_reset(false);
+            }
+
+            let sel = SELECT_FRAMES.load(Ordering::Acquire);
+            if sel > 0 {
+                mem.set_select(true);
+                SELECT_FRAMES.store(sel - 1, Ordering::Release);
+            } else {
+                mem.set_select(false);
             }
         }
 
