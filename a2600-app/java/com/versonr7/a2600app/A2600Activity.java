@@ -60,7 +60,7 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
     private final Object frameLock = new Object();
     private volatile boolean frameReady = false;
     private long lastFrameNs = 0L;
-    private static final long MIN_FRAME_INTERVAL_NS = 14_000_000L;
+    private static final long MIN_FRAME_INTERVAL_NS = 16_500_000L; // Exact ~60 Hz NTSC pacing
     private Choreographer.FrameCallback frameCallback;
     private View p2ControlsGroup;
     private Button btnFireP1Ref;
@@ -341,16 +341,15 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
         overlay.addView(btnRom);
         overlay.addView(btnToggle2P);
 
-        btnUp.setOnTouchListener((v,e)-> { handleTouch(e,1,0,0,0,0); return true; });
-        btnDown.setOnTouchListener((v,e)-> { handleTouch(e,0,1,0,0,0); return true; });
-        btnLeft.setOnTouchListener((v,e)-> { handleTouch(e,0,0,1,0,0); return true; });
-        btnRight.setOnTouchListener((v,e)-> { handleTouch(e,0,0,0,1,0); return true; });
+        // Smooth full-zone D-Pad touch (supports sliding & diagonals, never misses edge taps)
+        btnUp.setClickable(false); btnDown.setClickable(false);
+        btnLeft.setClickable(false); btnRight.setClickable(false);
+        dpadLayout.setOnTouchListener((v, e) -> handleDpadZone(v, e, false));
         btnFire.setOnTouchListener((v,e)-> { handleTouch(e,0,0,0,0,1); return true; });
 
-        p2Up.setOnTouchListener((v,e)-> { handleTouchP2(e,1,0,0,0,0); return true; });
-        p2Down.setOnTouchListener((v,e)-> { handleTouchP2(e,0,1,0,0,0); return true; });
-        p2Left.setOnTouchListener((v,e)-> { handleTouchP2(e,0,0,1,0,0); return true; });
-        p2Right.setOnTouchListener((v,e)-> { handleTouchP2(e,0,0,0,1,0); return true; });
+        p2Up.setClickable(false); p2Down.setClickable(false);
+        p2Left.setClickable(false); p2Right.setClickable(false);
+        p2Dpad.setOnTouchListener((v, e) -> handleDpadZone(v, e, true));
         btnFireP2Ref.setOnTouchListener((v,e)-> { handleTouchP2(e,0,0,0,0,1); return true; });
 
         btnReset.setOnTouchListener((v,e)-> { if (e.getAction()==MotionEvent.ACTION_DOWN) nativeOnReset(); return true; });
@@ -449,6 +448,27 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
         return params;
     }
 
+    private boolean handleDpadZone(View v, MotionEvent e, boolean isP2) {
+        int a = e.getActionMasked();
+        if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+            if (isP2) nativeOnJoystickP2(0, 0, 0, 0, 0);
+            else nativeOnJoystick(0, 0, 0, 0, 0);
+            return true;
+        }
+        float cx = v.getWidth() * 0.5f;
+        float cy = v.getHeight() * 0.5f;
+        float dx = e.getX() - cx;
+        float dy = e.getY() - cy;
+        float dead = Math.min(cx, cy) * 0.22f;
+        int up = dy < -dead ? 1 : 0;
+        int down = dy > dead ? 1 : 0;
+        int left = dx < -dead ? 1 : 0;
+        int right = dx > dead ? 1 : 0;
+        if (isP2) nativeOnJoystickP2(up, down, left, right, 0);
+        else nativeOnJoystick(up, down, left, right, 0);
+        return true;
+    }
+
     private void handleTouch(MotionEvent event, int up, int down, int left, int right, int fire) {
         int a = event.getActionMasked();
         if (a == MotionEvent.ACTION_DOWN) nativeOnJoystick(up,down,left,right,fire);
@@ -463,9 +483,13 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
 
     @Override
     public void surfaceCreated(SurfaceHolder holder) {
-        stopRenderThread();                 // ✅ لا تتجاهل السطح الجديد
+        stopRenderThread();
         surfaceValid = true;
-        nativeOnSurfaceCreated(holder.getSurface());
+        Surface s = holder.getSurface();
+        if (android.os.Build.VERSION.SDK_INT >= 30 && s != null && s.isValid()) {
+            s.setFrameRate(60.0f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
+        }
+        nativeOnSurfaceCreated(s);
         startRenderThread();
     }
 
