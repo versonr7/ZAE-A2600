@@ -1700,7 +1700,7 @@ impl Cpu {
                 // ✅ WSYNC نشط: TIA تتقدم حتى نهاية السطر، وCPU متوقف.
                 let remaining_tia = SCANLINE_CYCLES - mem.tia.cycle_in_scanline;
                 mem.tia.tick_cycle(remaining_tia);
-                mem.tick_riot(remaining_tia / 3); // RIOT يعمل بسرعة CPU
+                mem.tick_riot((remaining_tia + 2) / 3);
                 mem.tia.wsync = false;
                 // لا نضيف دورات CPU هنا، لأن CPU لم يتقدم.
                     } else {

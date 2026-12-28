@@ -613,52 +613,12 @@ impl Tia {
             if self.hmove_delay > 0 {
                 self.hmove_delay -= 1;
                 if self.hmove_delay == 0 {
-                    self.hmove_ripple = 8;
+                    self.hpos_p0 = apply_hmove(self.hpos_p0, self.hmove_pending_p0);
+                    self.hpos_p1 = apply_hmove(self.hpos_p1, self.hmove_pending_p1);
+                    self.hpos_m0 = apply_hmove(self.hpos_m0, self.hmove_pending_m0);
+                    self.hpos_m1 = apply_hmove(self.hpos_m1, self.hmove_pending_m1);
+                    self.hpos_bl = apply_hmove(self.hpos_bl, self.hmove_pending_bl);
                 }
-            }
-
-            if self.hmove_ripple > 0 {
-                if self.hmove_pending_p0 > 0 {
-                    self.hpos_p0 = wrap_add(self.hpos_p0);
-                    self.hmove_pending_p0 -= 1;
-                } else if self.hmove_pending_p0 < 0 {
-                    self.hpos_p0 = wrap_sub(self.hpos_p0);
-                    self.hmove_pending_p0 += 1;
-                }
-
-                if self.hmove_pending_p1 > 0 {
-                    self.hpos_p1 = wrap_add(self.hpos_p1);
-                    self.hmove_pending_p1 -= 1;
-                } else if self.hmove_pending_p1 < 0 {
-                    self.hpos_p1 = wrap_sub(self.hpos_p1);
-                    self.hmove_pending_p1 += 1;
-                }
-
-                if self.hmove_pending_m0 > 0 {
-                    self.hpos_m0 = wrap_add(self.hpos_m0);
-                    self.hmove_pending_m0 -= 1;
-                } else if self.hmove_pending_m0 < 0 {
-                    self.hpos_m0 = wrap_sub(self.hpos_m0);
-                    self.hmove_pending_m0 += 1;
-                }
-
-                if self.hmove_pending_m1 > 0 {
-                    self.hpos_m1 = wrap_add(self.hpos_m1);
-                    self.hmove_pending_m1 -= 1;
-                } else if self.hmove_pending_m1 < 0 {
-                    self.hpos_m1 = wrap_sub(self.hpos_m1);
-                    self.hmove_pending_m1 += 1;
-                }
-
-                if self.hmove_pending_bl > 0 {
-                    self.hpos_bl = wrap_add(self.hpos_bl);
-                    self.hmove_pending_bl -= 1;
-                } else if self.hmove_pending_bl < 0 {
-                    self.hpos_bl = wrap_sub(self.hpos_bl);
-                    self.hmove_pending_bl += 1;
-                }
-
-                self.hmove_ripple -= 1;
             }
 
             self.cycle_in_scanline += 1;
