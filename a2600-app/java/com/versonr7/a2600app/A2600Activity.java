@@ -67,6 +67,11 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
     private Button btnFireP1Ref;
     private Button btnFireP2Ref;
     private Button btnToggle2P;
+    private TextView fpsText;
+    private int p1Up, p1Down, p1Left, p1Right, p1Fire;
+    private int p2Up, p2Down, p2Left, p2Right, p2Fire;
+    private int fpsFrames = 0;
+    private long fpsLastNs = 0L;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
