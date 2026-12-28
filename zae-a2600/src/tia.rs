@@ -705,114 +705,52 @@ impl Tia {
         let (p1r, p1g, p1b) = self.get_color(self.colup1);
         let base = row * FB_WIDTH * 4;
         let score_mode = (self.ctrlpf & 0x02) != 0;
+        let pf_priority = (self.ctrlpf & 0x04) != 0;
+        let bl_width = 1i32 << ((self.ctrlpf >> 4) & 0x03);
+        let m0_width = 1i32 << ((self.nusiz0 >> 4) & 0x03);
+        let m1_width = 1i32 << ((self.nusiz1 >> 4) & 0x03);
 
         for x in 0..FB_WIDTH {
-            let mut r = br;
-            let mut g = bg;
-            let mut b = bb;
+            let xi = x as i32;
             let is_pf = self.playfield_bit(x as u32);
-            if is_pf {
-                if score_mode {
-                    if x < FB_WIDTH / 2 {
-                        let (c0r, c0g, c0b) = self.get_color(self.colup0);
-                        r = c0r;
-                        g = c0g;
-                        b = c0b;
-                    } else {
-                        let (c1r, c1g, c1b) = self.get_color(self.colup1);
-                        r = c1r;
-                        g = c1g;
-                        b = c1b;
-                    }
-                } else {
-                    r = pr;
-                    g = pg;
-                    b = pb;
-                }
+            let is_p0 = player_pixel(xi, self.hpos_p0 as i32, self.grp0, self.refp0, self.nusiz0);
+            let is_p1 = player_pixel(xi, self.hpos_p1 as i32, self.grp1, self.refp1, self.nusiz1);
+            let is_bl = self.enabl && rect_pixel(xi, self.hpos_bl as i32, bl_width);
+            let is_m0 = self.enam0 && missile_pixel(xi, self.hpos_m0 as i32, m0_width, self.nusiz0);
+            let is_m1 = self.enam1 && missile_pixel(xi, self.hpos_m1 as i32, m1_width, self.nusiz1);
+
+            let (mut r, mut g, mut b) = (br, bg, bb);
+            let (pfr, pfg, pfb) = if score_mode && !pf_priority {
+                if x < FB_WIDTH / 2 { (p0r, p0g, p0b) } else { (p1r, p1g, p1b) }
+            } else {
+                (pr, pg, pb)
+            };
+
+            if pf_priority {
+                if is_p1 || is_m1 { (r, g, b) = (p1r, p1g, p1b); }
+                if is_p0 || is_m0 { (r, g, b) = (p0r, p0g, p0b); }
+                if is_pf || is_bl { (r, g, b) = (pfr, pfg, pfb); }
+            } else {
+                if is_pf || is_bl { (r, g, b) = (pfr, pfg, pfb); }
+                if is_p1 || is_m1 { (r, g, b) = (p1r, p1g, p1b); }
+                if is_p0 || is_m0 { (r, g, b) = (p0r, p0g, p0b); }
             }
-            let mut is_p0 = false;
-            if self.grp0 != 0 {
-                let dx = x as i32 - self.hpos_p0 as i32;
-                if (0..8).contains(&dx) {
-                    let bit = if self.refp0 { dx } else { 7 - dx };
-                    if (self.grp0 >> bit) & 1 != 0 {
-                        r = p0r;
-                        g = p0g;
-                        b = p0b;
-                        is_p0 = true;
-                    }
-                }
-            }
-            let mut is_p1 = false;
-            if self.grp1 != 0 {
-                let dx = x as i32 - self.hpos_p1 as i32;
-                if (0..8).contains(&dx) {
-                    let bit = if self.refp1 { dx } else { 7 - dx };
-                    if (self.grp1 >> bit) & 1 != 0 {
-                        r = p1r;
-                        g = p1g;
-                        b = p1b;
-                        is_p1 = true;
-                    }
-                }
-            }
-            let mut is_bl = false;
-            if self.enabl {
-                let dx = x as i32 - self.hpos_bl as i32;
-                if (0..2).contains(&dx) {
-                    r = pr;
-                    g = pg;
-                    b = pb;
-                    is_bl = true;
-                }
-            }
-            let mut is_m0 = false;
-            if self.enam0 {
-                let dx = x as i32 - self.hpos_m0 as i32;
-                if (0..2).contains(&dx) {
-                    r = p0r;
-                    g = p0g;
-                    b = p0b;
-                    is_m0 = true;
-                }
-            }
-            let mut is_m1 = false;
-            if self.enam1 {
-                let dx = x as i32 - self.hpos_m1 as i32;
-                if (0..2).contains(&dx) {
-                    r = p1r;
-                    g = p1g;
-                    b = p1b;
-                    is_m1 = true;
-                }
-            }
-            if is_p0 && is_p1 {
-                self.cxppmm |= 0x80;
-            }
-            if is_p0 && is_pf {
-                self.cxp0fb |= 0x80;
-            }
-            if is_p0 && is_bl {
-                self.cxp0fb |= 0x40;
-            }
-            if is_p1 && is_pf {
-                self.cxp1fb |= 0x80;
-            }
-            if is_p1 && is_bl {
-                self.cxp1fb |= 0x40;
-            }
-            if is_m0 && is_m1 {
-                self.cxppmm |= 0x40;
-            }
-            if is_m0 && is_p1 {
-                self.cxm0p |= 0x80;
-            }
-            if is_m1 && is_p0 {
-                self.cxm1p |= 0x80;
-            }
-            if is_bl && is_pf {
-                self.cxblpf |= 0x80;
-            }
+
+            if is_p0 && is_p1 { self.cxppmm |= 0x80; }
+            if is_p0 && is_pf { self.cxp0fb |= 0x80; }
+            if is_p0 && is_bl { self.cxp0fb |= 0x40; }
+            if is_p1 && is_pf { self.cxp1fb |= 0x80; }
+            if is_p1 && is_bl { self.cxp1fb |= 0x40; }
+            if is_m0 && is_m1 { self.cxppmm |= 0x40; }
+            if is_m0 && is_p1 { self.cxm0p |= 0x80; }
+            if is_m0 && is_p0 { self.cxm0p |= 0x40; }
+            if is_m1 && is_p0 { self.cxm1p |= 0x80; }
+            if is_m1 && is_p1 { self.cxm1p |= 0x40; }
+            if is_bl && is_pf { self.cxblpf |= 0x80; }
+            if is_m0 && is_pf { self.cxm0fb |= 0x80; }
+            if is_m0 && is_bl { self.cxm0fb |= 0x40; }
+            if is_m1 && is_pf { self.cxm1fb |= 0x80; }
+            if is_m1 && is_bl { self.cxm1fb |= 0x40; }
 
             let idx = base + x * 4;
             self.framebuffer[idx] = r;
