@@ -33,6 +33,7 @@ impl Memory {
             riot_prescaler: 1,
             riot_prescaler_value: 1,
             riot_timer_started: false,
+            riot_underflow: false,
             swcha: 0xFF,
             swchb: 0x0F, // ✅ البت 3 = 1 → وضع الألوان
             trace_tia: false,
