@@ -22,6 +22,7 @@ import android.widget.FrameLayout;
 import android.widget.RelativeLayout;
 import android.widget.GridLayout;
 import android.widget.Space;
+import android.widget.TextView;
 import android.graphics.Color;
 
 public class A2600Activity extends Activity implements SurfaceHolder.Callback {
@@ -108,6 +109,8 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
             running = true;
             frameReady = false;
             lastFrameNs = 0L;
+            fpsFrames = 0;
+            fpsLastNs = 0L;
             renderThread = new Thread(null, this::renderLoop, "ZA-Render", 8 * 1024 * 1024);
             renderThread.start();
         }
