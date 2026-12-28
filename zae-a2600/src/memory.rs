@@ -15,6 +15,7 @@ pub struct Memory {
     pub riot_prescaler: u32,
     pub riot_prescaler_value: u32,
     pub riot_timer_started: bool,
+    pub riot_underflow: bool,
     pub swcha: u8,
     pub swchb: u8,
     pub trace_tia: bool,
@@ -61,11 +62,14 @@ impl Memory {
         }
     }
 
-    fn riot_read(&self, addr: u16) -> u8 {
+    fn riot_read(&mut self, addr: u16) -> u8 {
         match addr & 0x1F {
             0x00 => self.swcha,
             0x02 => self.swchb,
-            0x04 | 0x06 => self.riot_timer,
+            0x04 | 0x06 => {
+                self.riot_underflow = false;
+                self.riot_timer
+            }
             0x05 | 0x07 => {
                 if self.riot_timer == 0 {
                     0x80

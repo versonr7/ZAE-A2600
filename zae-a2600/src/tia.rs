@@ -531,14 +531,8 @@ impl Tia {
                 self.vsync = value & 0x02 != 0;
                 if self.vsync && !was {
                     self.scanline = 0;
-                    self.cycle_in_scanline = 0;
                     self.hmove_latch = false;
                     self.hmove_ripple = 0;
-                    self.hmove_pending_p0 = 0;
-                    self.hmove_pending_p1 = 0;
-                    self.hmove_pending_m0 = 0;
-                    self.hmove_pending_m1 = 0;
-                    self.hmove_pending_bl = 0;
                 }
             }
             0x01 => self.vblank = value & 0x02 != 0,
