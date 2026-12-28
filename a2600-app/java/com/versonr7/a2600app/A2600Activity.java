@@ -542,6 +542,19 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
             }
             if (!running) break;
             nativeOnFrame();
+
+            fpsFrames++;
+            long now = System.nanoTime();
+            if (fpsLastNs == 0L) {
+                fpsLastNs = now;
+            } else if (now - fpsLastNs >= 500_000_000L) {
+                final int fps = (int) Math.round(fpsFrames * 1_000_000_000.0 / (now - fpsLastNs));
+                fpsFrames = 0;
+                fpsLastNs = now;
+                if (fpsText != null) {
+                    runOnUiThread(() -> fpsText.setText(fps + " FPS"));
+                }
+            }
         }
         nativeOnRenderThreadExit();
     }

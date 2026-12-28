@@ -70,27 +70,63 @@ impl Cpu {
     }
 
     fn adc(&mut self, value: u8) {
-        let carry = self.get_flag(Self::C) as u8;
-        let result = self.a as u16 + value as u16 + carry as u16;
-        self.set_flag(Self::C, result > 0xFF);
-        self.set_flag(
-            Self::V,
-            (!(self.a ^ value) & (self.a ^ (result as u8)) & 0x80) != 0,
-        );
-        self.a = (result & 0xFF) as u8;
-        self.set_z_n(self.a);
+        let carry = self.get_flag(Self::C) as u16;
+        let a = self.a as u16;
+        let v = value as u16;
+        let bin = a + v + carry;
+        if (self.status & 0x08) != 0 {
+            let mut al = (a & 0x0F) + (v & 0x0F) + carry;
+            if al > 0x09 {
+                al += 0x06;
+            }
+            let mut ah = (a >> 4) + (v >> 4) + if al > 0x0F { 1 } else { 0 };
+            self.set_flag(Self::Z, (bin & 0xFF) == 0);
+            self.set_flag(Self::N, (ah & 0x08) != 0);
+            self.set_flag(
+                Self::V,
+                (!(self.a ^ value) & (self.a ^ ((ah << 4) as u8)) & 0x80) != 0,
+            );
+            if ah > 0x09 {
+                ah += 0x06;
+            }
+            self.set_flag(Self::C, ah > 0x0F);
+            self.a = (((ah << 4) | (al & 0x0F)) & 0xFF) as u8;
+        } else {
+            self.set_flag(Self::C, bin > 0xFF);
+            self.set_flag(
+                Self::V,
+                (!(self.a ^ value) & (self.a ^ (bin as u8)) & 0x80) != 0,
+            );
+            self.a = (bin & 0xFF) as u8;
+            self.set_z_n(self.a);
+        }
     }
 
     fn sbc(&mut self, value: u8) {
-        let carry = self.get_flag(Self::C) as u8;
-        let result = self.a as i16 - value as i16 - (1 - carry as i16);
-        self.set_flag(Self::C, result >= 0);
+        let borrow = 1 - self.get_flag(Self::C) as i16;
+        let a = self.a as i16;
+        let v = value as i16;
+        let bin = a - v - borrow;
+        self.set_flag(Self::C, bin >= 0);
         self.set_flag(
             Self::V,
-            ((self.a ^ value) & (self.a ^ (result as u8)) & 0x80) != 0,
+            ((self.a ^ value) & (self.a ^ (bin as u8)) & 0x80) != 0,
         );
-        self.a = (result as u8) & 0xFF;
-        self.set_z_n(self.a);
+        if (self.status & 0x08) != 0 {
+            let mut al = (a & 0x0F) - (v & 0x0F) - borrow;
+            if al < 0 {
+                al = ((al - 6) & 0x0F) - 0x10;
+            }
+            let mut ah = (a >> 4) - (v >> 4) + if al < 0 { -1 } else { 0 };
+            if ah < 0 {
+                ah -= 6;
+            }
+            self.a = (((ah << 4) | (al & 0x0F)) & 0xFF) as u8;
+            self.set_z_n((bin & 0xFF) as u8);
+        } else {
+            self.a = (bin & 0xFF) as u8;
+            self.set_z_n(self.a);
+        }
     }
 
     fn bit(&mut self, value: u8) {
