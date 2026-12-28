@@ -172,6 +172,78 @@ fn wrap_add(pos: u8) -> u8 {
     }
 }
 
+fn apply_hmove(pos: u8, delta: i8) -> u8 {
+    let mut p = pos as i16 + delta as i16;
+    while p < 0 {
+        p += 160;
+    }
+    while p >= 160 {
+        p -= 160;
+    }
+    p as u8
+}
+
+fn rect_pixel(x: i32, hpos: i32, width: i32) -> bool {
+    let mut dx = x - (hpos % 160);
+    if dx < 0 {
+        dx += 160;
+    }
+    dx >= 0 && dx < width
+}
+
+fn missile_pixel(x: i32, hpos: i32, width: i32, nusiz: u8) -> bool {
+    let offsets: &[i32] = match nusiz & 0x07 {
+        1 => &[0, 16],
+        2 => &[0, 32],
+        3 => &[0, 16, 32],
+        4 => &[0, 64],
+        6 => &[0, 32, 64],
+        _ => &[0],
+    };
+    for &off in offsets {
+        if rect_pixel(x, hpos + off, width) {
+            return true;
+        }
+    }
+    false
+}
+
+fn player_pixel(x: i32, hpos: i32, grp: u8, refp: bool, nusiz: u8) -> bool {
+    if grp == 0 {
+        return false;
+    }
+    let mode = nusiz & 0x07;
+    let scale = match mode {
+        5 => 2,
+        7 => 4,
+        _ => 1,
+    };
+    let offsets: &[i32] = match mode {
+        1 => &[0, 16],
+        2 => &[0, 32],
+        3 => &[0, 16, 32],
+        4 => &[0, 64],
+        6 => &[0, 32, 64],
+        _ => &[0],
+    };
+    let width = 8 * scale;
+    for &off in offsets {
+        let start = (hpos + off) % 160;
+        let mut dx = x - start;
+        if dx < 0 {
+            dx += 160;
+        }
+        if dx >= 0 && dx < width {
+            let px = dx / scale;
+            let bit = if refp { px } else { 7 - px };
+            if ((grp >> bit) & 1) != 0 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 fn wrap_sub(pos: u8) -> u8 {
     if pos == 0 {
         159
