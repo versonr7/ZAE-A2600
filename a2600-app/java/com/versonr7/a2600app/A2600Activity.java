@@ -349,6 +349,21 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
         overlay.addView(btnRom);
         overlay.addView(btnToggle2P);
 
+        fpsText = new TextView(this);
+        fpsText.setText("-- FPS");
+        fpsText.setTextColor(Color.rgb(120, 255, 160));
+        fpsText.setTextSize(14);
+        fpsText.setClickable(false);
+        fpsText.setFocusable(false);
+        fpsText.setBackgroundColor(Color.argb(120, 0, 0, 0));
+        fpsText.setPadding(16, 6, 16, 6);
+        RelativeLayout.LayoutParams fpsParams = new RelativeLayout.LayoutParams(
+            RelativeLayout.LayoutParams.WRAP_CONTENT, RelativeLayout.LayoutParams.WRAP_CONTENT);
+        fpsParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+        fpsParams.addRule(RelativeLayout.CENTER_HORIZONTAL);
+        fpsParams.setMargins(0, 80, 0, 0);
+        overlay.addView(fpsText, fpsParams);
+
         // Smooth full-zone D-Pad touch (supports sliding & diagonals, never misses edge taps)
         btnUp.setClickable(false); btnDown.setClickable(false);
         btnLeft.setClickable(false); btnRight.setClickable(false);
