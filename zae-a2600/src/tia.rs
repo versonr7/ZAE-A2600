@@ -397,6 +397,12 @@ pub struct Tia {
     pub colup1: u8,
     pub grp0: u8,
     pub grp1: u8,
+    pub grp0_old: u8,
+    pub grp1_old: u8,
+    pub enabl_old: bool,
+    pub vdelp0: bool,
+    pub vdelp1: bool,
+    pub vdelbl: bool,
     pub hpos_p0: u8,
     pub hpos_p1: u8,
     pub hpos_m0: u8,
@@ -455,6 +461,12 @@ impl Tia {
             colup1: 0,
             grp0: 0,
             grp1: 0,
+            grp0_old: 0,
+            grp1_old: 0,
+            enabl_old: false,
+            vdelp0: false,
+            vdelp1: false,
+            vdelbl: false,
             hpos_p0: 0,
             hpos_p1: 0,
             hpos_m0: 0,
@@ -554,8 +566,15 @@ impl Tia {
             0x12 => self.hpos_m0 = hpos_missile_ball(self.cycle_in_scanline),
             0x13 => self.hpos_m1 = hpos_missile_ball(self.cycle_in_scanline),
             0x14 => self.hpos_bl = hpos_missile_ball(self.cycle_in_scanline),
-            0x1B => self.grp0 = value,
-            0x1C => self.grp1 = value,
+            0x1B => {
+                self.grp0 = value;
+                self.grp1_old = self.grp1;
+            }
+            0x1C => {
+                self.grp1 = value;
+                self.grp0_old = self.grp0;
+                self.enabl_old = self.enabl;
+            }
             0x1D => self.enam0 = value & 0x02 != 0,
             0x1E => self.enam1 = value & 0x02 != 0,
             0x1F => self.enabl = value & 0x02 != 0,
@@ -578,6 +597,9 @@ impl Tia {
                 self.hmove_latch = true;
                 self.hmove_delay = 6;
             }
+            0x25 => self.vdelp0 = (value & 0x01) != 0,
+            0x26 => self.vdelp1 = (value & 0x01) != 0,
+            0x27 => self.vdelbl = (value & 0x01) != 0,
             0x2B => {
                 self.hmove_pending_p0 = 0;
                 self.hmove_pending_p1 = 0;
@@ -718,9 +740,12 @@ impl Tia {
 
         let xi = x as i32;
         let is_pf = self.playfield_bit(x as u32);
-        let is_p0 = player_pixel(xi, self.hpos_p0 as i32, self.grp0, self.refp0, self.nusiz0);
-        let is_p1 = player_pixel(xi, self.hpos_p1 as i32, self.grp1, self.refp1, self.nusiz1);
-        let is_bl = self.enabl && rect_pixel(xi, self.hpos_bl as i32, bl_width);
+        let active_grp0 = if self.vdelp0 { self.grp0_old } else { self.grp0 };
+        let active_grp1 = if self.vdelp1 { self.grp1_old } else { self.grp1 };
+        let active_enabl = if self.vdelbl { self.enabl_old } else { self.enabl };
+        let is_p0 = player_pixel(xi, self.hpos_p0 as i32, active_grp0, self.refp0, self.nusiz0);
+        let is_p1 = player_pixel(xi, self.hpos_p1 as i32, active_grp1, self.refp1, self.nusiz1);
+        let is_bl = active_enabl && rect_pixel(xi, self.hpos_bl as i32, bl_width);
         let is_m0 = self.enam0 && missile_pixel(xi, self.hpos_m0 as i32, m0_width, self.nusiz0);
         let is_m1 = self.enam1 && missile_pixel(xi, self.hpos_m1 as i32, m1_width, self.nusiz1);
 
