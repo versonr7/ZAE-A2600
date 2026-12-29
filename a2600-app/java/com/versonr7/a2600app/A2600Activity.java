@@ -24,6 +24,9 @@ import android.widget.GridLayout;
 import android.widget.Space;
 import android.widget.TextView;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
 
 public class A2600Activity extends Activity implements SurfaceHolder.Callback {
     private static final String TAG = "A2600";
@@ -244,141 +247,114 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
 
     private View createControlsOverlay() {
         RelativeLayout overlay = new RelativeLayout(this);
-        Button btnUp = createTransparentButton("▲");
-        Button btnDown = createTransparentButton("▼");
-        Button btnLeft = createTransparentButton("◀");
-        Button btnRight = createTransparentButton("▶");
-        Button btnFire = createTransparentButton("🔥");
-        Button btnReset = createTransparentButton("RST");
-        Button btnSelect = createTransparentButton("SEL");
-        Button btnRom = createTransparentButton("ROM");
-        btnToggle2P = createTransparentButton("1P");
-        btnFireP1Ref = btnFire;
 
-        GridLayout dpadLayout = new GridLayout(this);
-        dpadLayout.setColumnCount(3);
-        dpadLayout.setRowCount(3);
-        RelativeLayout.LayoutParams dpadParams = new RelativeLayout.LayoutParams(
-            RelativeLayout.LayoutParams.WRAP_CONTENT, RelativeLayout.LayoutParams.WRAP_CONTENT);
+        // Player 1 Smooth Circular D-Pad
+        View dpadLayout = createCircleDpad(false);
+        int dpadSize = dp(148);
+        RelativeLayout.LayoutParams dpadParams = new RelativeLayout.LayoutParams(dpadSize, dpadSize);
         dpadParams.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
         dpadParams.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
-        dpadParams.setMargins(80,50,0,80);
+        dpadParams.setMargins(dp(24), 0, 0, dp(24));
         dpadLayout.setLayoutParams(dpadParams);
 
-        dpadLayout.addView(new Space(this), new GridLayout.LayoutParams(GridLayout.spec(0), GridLayout.spec(0)));
-        dpadLayout.addView(btnUp, createGridParams(0,1));
-        dpadLayout.addView(new Space(this), new GridLayout.LayoutParams(GridLayout.spec(0), GridLayout.spec(2)));
-        dpadLayout.addView(btnLeft, createGridParams(1,0));
-        dpadLayout.addView(new Space(this), new GridLayout.LayoutParams(GridLayout.spec(1), GridLayout.spec(1)));
-        dpadLayout.addView(btnRight, createGridParams(1,2));
-        dpadLayout.addView(new Space(this), new GridLayout.LayoutParams(GridLayout.spec(2), GridLayout.spec(0)));
-        dpadLayout.addView(btnDown, createGridParams(2,1));
-        dpadLayout.addView(new Space(this), new GridLayout.LayoutParams(GridLayout.spec(2), GridLayout.spec(2)));
-
-        RelativeLayout.LayoutParams fireParams = new RelativeLayout.LayoutParams(160,160);
+        // Player 1 Circular Fire Button
+        Button btnFire = createFireButton();
+        btnFireP1Ref = btnFire;
+        int fireSize = dp(78);
+        RelativeLayout.LayoutParams fireParams = new RelativeLayout.LayoutParams(fireSize, fireSize);
         fireParams.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
         fireParams.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
-        fireParams.setMargins(0,0,100,100);
+        fireParams.setMargins(0, 0, dp(32), dp(42));
         btnFire.setLayoutParams(fireParams);
 
-        RelativeLayout.LayoutParams resetParams = new RelativeLayout.LayoutParams(120,120);
-        resetParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
-        resetParams.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
-        resetParams.setMargins(0,80,80,0);
-        btnReset.setLayoutParams(resetParams);
-
-        overlay.addView(dpadLayout);
-        overlay.addView(btnFire);
-        RelativeLayout.LayoutParams romParams = new RelativeLayout.LayoutParams(140,120);
-        romParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
-        romParams.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
-        romParams.setMargins(80,80,0,0);
-        btnRom.setLayoutParams(romParams);
-
-        RelativeLayout.LayoutParams selParams = new RelativeLayout.LayoutParams(120,120);
-        selParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
-        selParams.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
-        selParams.setMargins(0,80,220,0);
-        btnSelect.setLayoutParams(selParams);
-
-        RelativeLayout.LayoutParams p2BtnParams = new RelativeLayout.LayoutParams(120,120);
-        p2BtnParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
-        p2BtnParams.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
-        p2BtnParams.setMargins(240,80,0,0);
-        btnToggle2P.setLayoutParams(p2BtnParams);
-
         // Player 2 Controls (shown only in 2P mode)
-        Button p2Up = createTransparentButton("▲");
-        Button p2Down = createTransparentButton("▼");
-        Button p2Left = createTransparentButton("◀");
-        Button p2Right = createTransparentButton("▶");
-        btnFireP2Ref = createTransparentButton("🔥");
-
-        GridLayout p2Dpad = new GridLayout(this);
-        p2Dpad.setColumnCount(3);
-        p2Dpad.setRowCount(3);
-        RelativeLayout.LayoutParams p2DpadParams = new RelativeLayout.LayoutParams(
-            RelativeLayout.LayoutParams.WRAP_CONTENT, RelativeLayout.LayoutParams.WRAP_CONTENT);
+        View p2Dpad = createCircleDpad(true);
+        RelativeLayout.LayoutParams p2DpadParams = new RelativeLayout.LayoutParams(dpadSize, dpadSize);
         p2DpadParams.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
         p2DpadParams.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
-        p2DpadParams.setMargins(0,50,80,80);
+        p2DpadParams.setMargins(0, 0, dp(24), dp(24));
         p2Dpad.setLayoutParams(p2DpadParams);
-        p2Dpad.addView(new Space(this), new GridLayout.LayoutParams(GridLayout.spec(0), GridLayout.spec(0)));
-        p2Dpad.addView(p2Up, createGridParams(0,1));
-        p2Dpad.addView(new Space(this), new GridLayout.LayoutParams(GridLayout.spec(0), GridLayout.spec(2)));
-        p2Dpad.addView(p2Left, createGridParams(1,0));
-        p2Dpad.addView(new Space(this), new GridLayout.LayoutParams(GridLayout.spec(1), GridLayout.spec(1)));
-        p2Dpad.addView(p2Right, createGridParams(1,2));
-        p2Dpad.addView(new Space(this), new GridLayout.LayoutParams(GridLayout.spec(2), GridLayout.spec(0)));
-        p2Dpad.addView(p2Down, createGridParams(2,1));
-        p2Dpad.addView(new Space(this), new GridLayout.LayoutParams(GridLayout.spec(2), GridLayout.spec(2)));
         p2Dpad.setVisibility(View.GONE);
         p2ControlsGroup = p2Dpad;
 
-        RelativeLayout.LayoutParams fire2Params = new RelativeLayout.LayoutParams(150,150);
+        btnFireP2Ref = createFireButton();
+        int fire2Size = dp(68);
+        RelativeLayout.LayoutParams fire2Params = new RelativeLayout.LayoutParams(fire2Size, fire2Size);
         fire2Params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
         fire2Params.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
-        fire2Params.setMargins(0,0,440,100);
+        fire2Params.setMargins(0, 0, dp(184), dp(48));
         btnFireP2Ref.setLayoutParams(fire2Params);
         btnFireP2Ref.setVisibility(View.GONE);
 
+        // Responsive Top HUD Buttons (dp-scaled, pill-shaped, never clipped)
+        Button btnRom = createTopButton("ROM");
+        btnRom.setId(View.generateViewId());
+        RelativeLayout.LayoutParams romParams = new RelativeLayout.LayoutParams(
+            RelativeLayout.LayoutParams.WRAP_CONTENT, dp(36));
+        romParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+        romParams.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
+        romParams.setMargins(dp(18), dp(16), 0, 0);
+        btnRom.setLayoutParams(romParams);
+
+        btnToggle2P = createTopButton("1P");
+        btnToggle2P.setId(View.generateViewId());
+        RelativeLayout.LayoutParams p2BtnParams = new RelativeLayout.LayoutParams(
+            RelativeLayout.LayoutParams.WRAP_CONTENT, dp(36));
+        p2BtnParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+        p2BtnParams.addRule(RelativeLayout.RIGHT_OF, btnRom.getId());
+        p2BtnParams.setMargins(dp(8), dp(16), 0, 0);
+        btnToggle2P.setLayoutParams(p2BtnParams);
+
+        Button btnReset = createTopButton("RST");
+        btnReset.setId(View.generateViewId());
+        RelativeLayout.LayoutParams resetParams = new RelativeLayout.LayoutParams(
+            RelativeLayout.LayoutParams.WRAP_CONTENT, dp(36));
+        resetParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+        resetParams.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
+        resetParams.setMargins(0, dp(16), dp(18), 0);
+        btnReset.setLayoutParams(resetParams);
+
+        Button btnSelect = createTopButton("SEL");
+        btnSelect.setId(View.generateViewId());
+        RelativeLayout.LayoutParams selParams = new RelativeLayout.LayoutParams(
+            RelativeLayout.LayoutParams.WRAP_CONTENT, dp(36));
+        selParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+        selParams.addRule(RelativeLayout.LEFT_OF, btnReset.getId());
+        selParams.setMargins(0, dp(16), dp(8), 0);
+        btnSelect.setLayoutParams(selParams);
+
+        overlay.addView(dpadLayout);
+        overlay.addView(btnFire);
         overlay.addView(p2Dpad);
         overlay.addView(btnFireP2Ref);
-        overlay.addView(btnReset);
-        overlay.addView(btnSelect);
         overlay.addView(btnRom);
         overlay.addView(btnToggle2P);
+        overlay.addView(btnReset);
+        overlay.addView(btnSelect);
 
         fpsText = new TextView(this);
         fpsText.setText("-- FPS");
         fpsText.setTextColor(Color.rgb(120, 255, 160));
-        fpsText.setTextSize(14);
+        fpsText.setTextSize(12);
+        fpsText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         fpsText.setClickable(false);
         fpsText.setFocusable(false);
-        fpsText.setBackgroundColor(Color.argb(120, 0, 0, 0));
-        fpsText.setPadding(16, 6, 16, 6);
+        fpsText.setBackground(makePill(Color.argb(135, 10, 14, 22), Color.argb(90, 120, 255, 160), 1, 14));
+        fpsText.setPadding(dp(10), dp(4), dp(10), dp(4));
         RelativeLayout.LayoutParams fpsParams = new RelativeLayout.LayoutParams(
             RelativeLayout.LayoutParams.WRAP_CONTENT, RelativeLayout.LayoutParams.WRAP_CONTENT);
         fpsParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
         fpsParams.addRule(RelativeLayout.CENTER_HORIZONTAL);
-        fpsParams.setMargins(0, 80, 0, 0);
+        fpsParams.setMargins(0, dp(18), 0, 0);
         overlay.addView(fpsText, fpsParams);
 
-        // Smooth full-zone D-Pad touch (supports sliding & diagonals, never misses edge taps)
-        btnUp.setClickable(false); btnDown.setClickable(false);
-        btnLeft.setClickable(false); btnRight.setClickable(false);
-        dpadLayout.setOnTouchListener((v, e) -> handleDpadZone(v, e, false));
-        btnFire.setOnTouchListener((v,e)-> { handleTouch(e,0,0,0,0,1); return true; });
+        btnFire.setOnTouchListener((v, e) -> handleFireTouch(e, btnFire, false));
+        btnFireP2Ref.setOnTouchListener((v, e) -> handleFireTouch(e, btnFireP2Ref, true));
 
-        p2Up.setClickable(false); p2Down.setClickable(false);
-        p2Left.setClickable(false); p2Right.setClickable(false);
-        p2Dpad.setOnTouchListener((v, e) -> handleDpadZone(v, e, true));
-        btnFireP2Ref.setOnTouchListener((v,e)-> { handleTouchP2(e,0,0,0,0,1); return true; });
-
-        btnReset.setOnTouchListener((v,e)-> { if (e.getAction()==MotionEvent.ACTION_DOWN) nativeOnReset(); return true; });
-        btnSelect.setOnTouchListener((v,e)-> { if (e.getAction()==MotionEvent.ACTION_DOWN) nativeOnSelect(); return true; });
-        btnRom.setOnTouchListener((v,e)-> { if (e.getAction()==MotionEvent.ACTION_DOWN) openRomPicker(); return true; });
-        btnToggle2P.setOnTouchListener((v,e)-> {
+        btnReset.setOnTouchListener((v, e) -> { if (e.getAction() == MotionEvent.ACTION_DOWN) nativeOnReset(); return true; });
+        btnSelect.setOnTouchListener((v, e) -> { if (e.getAction() == MotionEvent.ACTION_DOWN) nativeOnSelect(); return true; });
+        btnRom.setOnTouchListener((v, e) -> { if (e.getAction() == MotionEvent.ACTION_DOWN) openRomPicker(); return true; });
+        btnToggle2P.setOnTouchListener((v, e) -> {
             if (e.getAction() == MotionEvent.ACTION_DOWN) toggleTwoPlayerMode();
             return true;
         });
@@ -388,20 +364,23 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
     private void toggleTwoPlayerMode() {
         twoPlayerMode = !twoPlayerMode;
         btnToggle2P.setText(twoPlayerMode ? "2P" : "1P");
-        btnToggle2P.setBackgroundColor(twoPlayerMode ? Color.argb(180, 0, 120, 215) : Color.argb(100, 0, 0, 0));
+        btnToggle2P.setBackground(twoPlayerMode
+            ? makePill(Color.argb(200, 0, 122, 220), Color.argb(220, 120, 200, 255), 1, 18)
+            : makePill(Color.argb(135, 15, 20, 30), Color.argb(110, 255, 255, 255), 1, 18));
         if (p2ControlsGroup != null) p2ControlsGroup.setVisibility(twoPlayerMode ? View.VISIBLE : View.GONE);
         if (btnFireP2Ref != null) btnFireP2Ref.setVisibility(twoPlayerMode ? View.VISIBLE : View.GONE);
         if (btnFireP1Ref != null) {
-            RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(
-                twoPlayerMode ? 150 : 160, twoPlayerMode ? 150 : 160);
+            int size = dp(twoPlayerMode ? 68 : 78);
+            RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(size, size);
             lp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
             if (twoPlayerMode) {
                 lp.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
-                lp.setMargins(440, 0, 0, 100);
+                lp.setMargins(dp(184), 0, 0, dp(48));
             } else {
                 lp.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
-                lp.setMargins(0, 0, 100, 100);
-                nativeOnJoystickP2(0, 0, 0, 0, 0);
+                lp.setMargins(0, 0, dp(32), dp(42));
+                p2Up = 0; p2Down = 0; p2Left = 0; p2Right = 0; p2Fire = 0;
+                sendP2();
             }
             btnFireP1Ref.setLayoutParams(lp);
         }
@@ -471,37 +450,154 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
         return params;
     }
 
-    private boolean handleDpadZone(View v, MotionEvent e, boolean isP2) {
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    private GradientDrawable makeCircle(int fillColor, int strokeColor, int strokeDp) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.OVAL);
+        d.setColor(fillColor);
+        d.setStroke(dp(strokeDp), strokeColor);
+        return d;
+    }
+
+    private GradientDrawable makePill(int fillColor, int strokeColor, int strokeDp, int radiusDp) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.RECTANGLE);
+        d.setCornerRadius(dp(radiusDp));
+        d.setColor(fillColor);
+        d.setStroke(dp(strokeDp), strokeColor);
+        return d;
+    }
+
+    private Button createTopButton(String text) {
+        Button btn = new Button(this);
+        btn.setText(text);
+        btn.setAllCaps(false);
+        btn.setSingleLine(true);
+        btn.setTextSize(12);
+        btn.setTypeface(Typeface.DEFAULT_BOLD);
+        btn.setTextColor(Color.WHITE);
+        btn.setMinWidth(0);
+        btn.setMinimumWidth(0);
+        btn.setMinHeight(0);
+        btn.setMinimumHeight(0);
+        btn.setPadding(dp(14), 0, dp(14), 0);
+        btn.setBackground(makePill(Color.argb(135, 15, 20, 30), Color.argb(110, 255, 255, 255), 1, 18));
+        return btn;
+    }
+
+    private Button createFireButton() {
+        Button btn = new Button(this);
+        btn.setText("FIRE");
+        btn.setAllCaps(false);
+        btn.setSingleLine(true);
+        btn.setTextSize(13);
+        btn.setTypeface(Typeface.DEFAULT_BOLD);
+        btn.setTextColor(Color.WHITE);
+        btn.setMinWidth(0);
+        btn.setMinimumWidth(0);
+        btn.setMinHeight(0);
+        btn.setMinimumHeight(0);
+        btn.setPadding(0, 0, 0, 0);
+        btn.setGravity(Gravity.CENTER);
+        btn.setBackground(makeCircle(Color.argb(135, 255, 86, 34), Color.argb(200, 255, 175, 120), 2));
+        return btn;
+    }
+
+    private View createCircleDpad(boolean isP2) {
+        FrameLayout ring = new FrameLayout(this);
+        ring.setBackground(makeCircle(Color.argb(110, 14, 18, 28), Color.argb(120, 255, 255, 255), 2));
+
+        String[] arrows = {"▲", "▼", "◀", "▶"};
+        int[] gravities = {
+            Gravity.TOP | Gravity.CENTER_HORIZONTAL,
+            Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL,
+            Gravity.LEFT | Gravity.CENTER_VERTICAL,
+            Gravity.RIGHT | Gravity.CENTER_VERTICAL
+        };
+        for (int i = 0; i < 4; i++) {
+            TextView tv = new TextView(this);
+            tv.setText(arrows[i]);
+            tv.setTextSize(16);
+            tv.setTextColor(Color.argb(210, 255, 255, 255));
+            tv.setClickable(false);
+            tv.setFocusable(false);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, gravities[i]);
+            int m = dp(12);
+            lp.setMargins(m, m, m, m);
+            ring.addView(tv, lp);
+        }
+
+        View nub = new View(this);
+        int nubSize = dp(42);
+        nub.setBackground(makeCircle(Color.argb(150, 255, 255, 255), Color.argb(200, 255, 255, 255), 1));
+        nub.setClickable(false);
+        nub.setFocusable(false);
+        FrameLayout.LayoutParams nubLp = new FrameLayout.LayoutParams(nubSize, nubSize, Gravity.CENTER);
+        ring.addView(nub, nubLp);
+
+        ring.setOnTouchListener((v, e) -> handleDpadZone(v, nub, e, isP2));
+        return ring;
+    }
+
+    private void sendP1() {
+        nativeOnJoystick(p1Up, p1Down, p1Left, p1Right, p1Fire);
+    }
+
+    private void sendP2() {
+        nativeOnJoystickP2(p2Up, p2Down, p2Left, p2Right, p2Fire);
+    }
+
+    private boolean handleFireTouch(MotionEvent e, Button btn, boolean isP2) {
+        int a = e.getActionMasked();
+        boolean pressed = (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_POINTER_DOWN || a == MotionEvent.ACTION_MOVE);
+        if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+            pressed = false;
+        }
+        btn.setBackground(pressed
+            ? makeCircle(Color.argb(220, 255, 100, 38), Color.argb(255, 255, 230, 170), 3)
+            : makeCircle(Color.argb(135, 255, 86, 34), Color.argb(200, 255, 175, 120), 2));
+        if (isP2) {
+            p2Fire = pressed ? 1 : 0;
+            sendP2();
+        } else {
+            p1Fire = pressed ? 1 : 0;
+            sendP1();
+        }
+        return true;
+    }
+
+    private boolean handleDpadZone(View v, View nub, MotionEvent e, boolean isP2) {
         int a = e.getActionMasked();
         if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
-            if (isP2) nativeOnJoystickP2(0, 0, 0, 0, 0);
-            else nativeOnJoystick(0, 0, 0, 0, 0);
+            nub.setTranslationX(0f);
+            nub.setTranslationY(0f);
+            if (isP2) { p2Up = 0; p2Down = 0; p2Left = 0; p2Right = 0; sendP2(); }
+            else { p1Up = 0; p1Down = 0; p1Left = 0; p1Right = 0; sendP1(); }
             return true;
         }
         float cx = v.getWidth() * 0.5f;
         float cy = v.getHeight() * 0.5f;
         float dx = e.getX() - cx;
         float dy = e.getY() - cy;
+        float maxR = Math.min(cx, cy) * 0.58f;
+        float dist = (float) Math.hypot(dx, dy);
+        float tx = dist > maxR ? dx * (maxR / dist) : dx;
+        float ty = dist > maxR ? dy * (maxR / dist) : dy;
+        nub.setTranslationX(tx);
+        nub.setTranslationY(ty);
+
         float dead = Math.min(cx, cy) * 0.22f;
         int up = dy < -dead ? 1 : 0;
         int down = dy > dead ? 1 : 0;
         int left = dx < -dead ? 1 : 0;
         int right = dx > dead ? 1 : 0;
-        if (isP2) nativeOnJoystickP2(up, down, left, right, 0);
-        else nativeOnJoystick(up, down, left, right, 0);
+        if (isP2) { p2Up = up; p2Down = down; p2Left = left; p2Right = right; sendP2(); }
+        else { p1Up = up; p1Down = down; p1Left = left; p1Right = right; sendP1(); }
         return true;
-    }
-
-    private void handleTouch(MotionEvent event, int up, int down, int left, int right, int fire) {
-        int a = event.getActionMasked();
-        if (a == MotionEvent.ACTION_DOWN) nativeOnJoystick(up,down,left,right,fire);
-        else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) nativeOnJoystick(0,0,0,0,0);
-    }
-
-    private void handleTouchP2(MotionEvent event, int up, int down, int left, int right, int fire) {
-        int a = event.getActionMasked();
-        if (a == MotionEvent.ACTION_DOWN) nativeOnJoystickP2(up,down,left,right,fire);
-        else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) nativeOnJoystickP2(0,0,0,0,0);
     }
 
     @Override
