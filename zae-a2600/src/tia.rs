@@ -621,6 +621,17 @@ impl Tia {
                 }
             }
 
+            if self.scanline >= VISIBLE_START
+                && (self.scanline - VISIBLE_START) < FB_HEIGHT as u16
+                && self.cycle_in_scanline >= 68
+            {
+                let row = (self.scanline - VISIBLE_START) as usize;
+                let x = (self.cycle_in_scanline - 68) as usize;
+                if x < FB_WIDTH {
+                    self.render_pixel(row, x);
+                }
+            }
+
             self.cycle_in_scanline += 1;
             if self.cycle_in_scanline >= SCANLINE_CYCLES {
                 self.cycle_in_scanline = 0;
@@ -650,17 +661,6 @@ impl Tia {
     }
 
     fn end_of_scanline(&mut self) {
-        if self.scanline >= VISIBLE_START && (self.scanline - VISIBLE_START) < FB_HEIGHT as u16 {
-            let row = (self.scanline - VISIBLE_START) as usize;
-            if self.vblank {
-                let base = row * FB_WIDTH * 4;
-                for i in 0..(FB_WIDTH * 4) {
-                    self.framebuffer[base + i] = 0;
-                }
-            } else {
-                self.render_scanline(row);
-            }
-        }
         self.scanline = self.scanline.wrapping_add(1);
         if self.scanline >= TOTAL_SCANLINES {
             self.scanline = 0;
@@ -695,69 +695,72 @@ impl Tia {
         NTSC_PALETTE[(hue as usize) * 8 + (lum as usize)]
     }
 
-    fn render_scanline(&mut self, row: usize) {
+    #[inline]
+    fn render_pixel(&mut self, row: usize, x: usize) {
+        let idx = (row * FB_WIDTH + x) * 4;
         if self.vblank {
+            self.framebuffer[idx] = 0;
+            self.framebuffer[idx + 1] = 0;
+            self.framebuffer[idx + 2] = 0;
+            self.framebuffer[idx + 3] = 255;
             return;
         }
+
         let (br, bg, bb) = self.get_color(self.colubk);
         let (pr, pg, pb) = self.get_color(self.colupf);
         let (p0r, p0g, p0b) = self.get_color(self.colup0);
         let (p1r, p1g, p1b) = self.get_color(self.colup1);
-        let base = row * FB_WIDTH * 4;
         let score_mode = (self.ctrlpf & 0x02) != 0;
         let pf_priority = (self.ctrlpf & 0x04) != 0;
         let bl_width = 1i32 << ((self.ctrlpf >> 4) & 0x03);
         let m0_width = 1i32 << ((self.nusiz0 >> 4) & 0x03);
         let m1_width = 1i32 << ((self.nusiz1 >> 4) & 0x03);
 
-        for x in 0..FB_WIDTH {
-            let xi = x as i32;
-            let is_pf = self.playfield_bit(x as u32);
-            let is_p0 = player_pixel(xi, self.hpos_p0 as i32, self.grp0, self.refp0, self.nusiz0);
-            let is_p1 = player_pixel(xi, self.hpos_p1 as i32, self.grp1, self.refp1, self.nusiz1);
-            let is_bl = self.enabl && rect_pixel(xi, self.hpos_bl as i32, bl_width);
-            let is_m0 = self.enam0 && missile_pixel(xi, self.hpos_m0 as i32, m0_width, self.nusiz0);
-            let is_m1 = self.enam1 && missile_pixel(xi, self.hpos_m1 as i32, m1_width, self.nusiz1);
+        let xi = x as i32;
+        let is_pf = self.playfield_bit(x as u32);
+        let is_p0 = player_pixel(xi, self.hpos_p0 as i32, self.grp0, self.refp0, self.nusiz0);
+        let is_p1 = player_pixel(xi, self.hpos_p1 as i32, self.grp1, self.refp1, self.nusiz1);
+        let is_bl = self.enabl && rect_pixel(xi, self.hpos_bl as i32, bl_width);
+        let is_m0 = self.enam0 && missile_pixel(xi, self.hpos_m0 as i32, m0_width, self.nusiz0);
+        let is_m1 = self.enam1 && missile_pixel(xi, self.hpos_m1 as i32, m1_width, self.nusiz1);
 
-            let (mut r, mut g, mut b) = (br, bg, bb);
-            let (pfr, pfg, pfb) = if score_mode && !pf_priority {
-                if x < FB_WIDTH / 2 { (p0r, p0g, p0b) } else { (p1r, p1g, p1b) }
-            } else {
-                (pr, pg, pb)
-            };
+        let (mut r, mut g, mut b) = (br, bg, bb);
+        let (pfr, pfg, pfb) = if score_mode && !pf_priority {
+            if x < FB_WIDTH / 2 { (p0r, p0g, p0b) } else { (p1r, p1g, p1b) }
+        } else {
+            (pr, pg, pb)
+        };
 
-            if pf_priority {
-                if is_p1 || is_m1 { (r, g, b) = (p1r, p1g, p1b); }
-                if is_p0 || is_m0 { (r, g, b) = (p0r, p0g, p0b); }
-                if is_pf || is_bl { (r, g, b) = (pfr, pfg, pfb); }
-            } else {
-                if is_pf || is_bl { (r, g, b) = (pfr, pfg, pfb); }
-                if is_p1 || is_m1 { (r, g, b) = (p1r, p1g, p1b); }
-                if is_p0 || is_m0 { (r, g, b) = (p0r, p0g, p0b); }
-            }
-
-            if is_p0 && is_p1 { self.cxppmm |= 0x80; }
-            if is_p0 && is_pf { self.cxp0fb |= 0x80; }
-            if is_p0 && is_bl { self.cxp0fb |= 0x40; }
-            if is_p1 && is_pf { self.cxp1fb |= 0x80; }
-            if is_p1 && is_bl { self.cxp1fb |= 0x40; }
-            if is_m0 && is_m1 { self.cxppmm |= 0x40; }
-            if is_m0 && is_p1 { self.cxm0p |= 0x80; }
-            if is_m0 && is_p0 { self.cxm0p |= 0x40; }
-            if is_m1 && is_p0 { self.cxm1p |= 0x80; }
-            if is_m1 && is_p1 { self.cxm1p |= 0x40; }
-            if is_bl && is_pf { self.cxblpf |= 0x80; }
-            if is_m0 && is_pf { self.cxm0fb |= 0x80; }
-            if is_m0 && is_bl { self.cxm0fb |= 0x40; }
-            if is_m1 && is_pf { self.cxm1fb |= 0x80; }
-            if is_m1 && is_bl { self.cxm1fb |= 0x40; }
-
-            let idx = base + x * 4;
-            self.framebuffer[idx] = r;
-            self.framebuffer[idx + 1] = g;
-            self.framebuffer[idx + 2] = b;
-            self.framebuffer[idx + 3] = 255;
+        if pf_priority {
+            if is_p1 || is_m1 { (r, g, b) = (p1r, p1g, p1b); }
+            if is_p0 || is_m0 { (r, g, b) = (p0r, p0g, p0b); }
+            if is_pf || is_bl { (r, g, b) = (pfr, pfg, pfb); }
+        } else {
+            if is_pf || is_bl { (r, g, b) = (pfr, pfg, pfb); }
+            if is_p1 || is_m1 { (r, g, b) = (p1r, p1g, p1b); }
+            if is_p0 || is_m0 { (r, g, b) = (p0r, p0g, p0b); }
         }
+
+        if is_p0 && is_p1 { self.cxppmm |= 0x80; }
+        if is_p0 && is_pf { self.cxp0fb |= 0x80; }
+        if is_p0 && is_bl { self.cxp0fb |= 0x40; }
+        if is_p1 && is_pf { self.cxp1fb |= 0x80; }
+        if is_p1 && is_bl { self.cxp1fb |= 0x40; }
+        if is_m0 && is_m1 { self.cxppmm |= 0x40; }
+        if is_m0 && is_p1 { self.cxm0p |= 0x80; }
+        if is_m0 && is_p0 { self.cxm0p |= 0x40; }
+        if is_m1 && is_p0 { self.cxm1p |= 0x80; }
+        if is_m1 && is_p1 { self.cxm1p |= 0x40; }
+        if is_bl && is_pf { self.cxblpf |= 0x80; }
+        if is_m0 && is_pf { self.cxm0fb |= 0x80; }
+        if is_m0 && is_bl { self.cxm0fb |= 0x40; }
+        if is_m1 && is_pf { self.cxm1fb |= 0x80; }
+        if is_m1 && is_bl { self.cxm1fb |= 0x40; }
+
+        self.framebuffer[idx] = r;
+        self.framebuffer[idx + 1] = g;
+        self.framebuffer[idx + 2] = b;
+        self.framebuffer[idx + 3] = 255;
     }
 
     pub fn background_color(&self) -> Color {
