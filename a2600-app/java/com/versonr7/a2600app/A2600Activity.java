@@ -66,10 +66,13 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
     private long lastFrameNs = 0L;
     private static final long MIN_FRAME_INTERVAL_NS = 16_500_000L; // Exact ~60 Hz NTSC pacing
     private Choreographer.FrameCallback frameCallback;
+    private View p1ControlsGroup;
     private View p2ControlsGroup;
     private Button btnFireP1Ref;
     private Button btnFireP2Ref;
     private Button btnToggle2P;
+    private Button btnShowTouch;
+    private boolean touchHiddenByPad = false;
     private TextView fpsText;
     private int p1Up, p1Down, p1Left, p1Right, p1Fire;
     private int p2Up, p2Down, p2Left, p2Right, p2Fire;
@@ -193,38 +196,85 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
         nativeOnDestroy();
     }
 
+    private void onGamepadInputDetected() {
+        if (!touchHiddenByPad) {
+            touchHiddenByPad = true;
+            setTouchControlsVisible(false);
+        }
+    }
+
+    private void setTouchControlsVisible(boolean visible) {
+        int vis = visible ? View.VISIBLE : View.GONE;
+        if (p1ControlsGroup != null) p1ControlsGroup.setVisibility(vis);
+        if (btnFireP1Ref != null) btnFireP1Ref.setVisibility(vis);
+        if (p2ControlsGroup != null) p2ControlsGroup.setVisibility(visible && twoPlayerMode ? View.VISIBLE : View.GONE);
+        if (btnFireP2Ref != null) btnFireP2Ref.setVisibility(visible && twoPlayerMode ? View.VISIBLE : View.GONE);
+        if (btnShowTouch != null) btnShowTouch.setVisibility(visible ? View.GONE : View.VISIBLE);
+    }
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         int code = event.getKeyCode();
         boolean down = (event.getAction() == KeyEvent.ACTION_DOWN);
         boolean up = (event.getAction() == KeyEvent.ACTION_UP);
+        boolean firstDown = down && event.getRepeatCount() == 0;
         switch (code) {
         case KeyEvent.KEYCODE_DPAD_UP:
-            if (down) nativeOnJoystick(1,0,0,0,0);
-            else if (up) nativeOnJoystick(0,0,0,0,0);
+            if (down || up) {
+                onGamepadInputDetected();
+                p1Up = down ? 1 : 0;
+                sendP1();
+            }
             return true;
         case KeyEvent.KEYCODE_DPAD_DOWN:
-            if (down) nativeOnJoystick(0,1,0,0,0);
-            else if (up) nativeOnJoystick(0,0,0,0,0);
+            if (down || up) {
+                onGamepadInputDetected();
+                p1Down = down ? 1 : 0;
+                sendP1();
+            }
             return true;
         case KeyEvent.KEYCODE_DPAD_LEFT:
-            if (down) nativeOnJoystick(0,0,1,0,0);
-            else if (up) nativeOnJoystick(0,0,0,0,0);
+            if (down || up) {
+                onGamepadInputDetected();
+                p1Left = down ? 1 : 0;
+                sendP1();
+            }
             return true;
         case KeyEvent.KEYCODE_DPAD_RIGHT:
-            if (down) nativeOnJoystick(0,0,0,1,0);
-            else if (up) nativeOnJoystick(0,0,0,0,0);
+            if (down || up) {
+                onGamepadInputDetected();
+                p1Right = down ? 1 : 0;
+                sendP1();
+            }
             return true;
-        case KeyEvent.KEYCODE_BUTTON_A:
-        case KeyEvent.KEYCODE_BUTTON_X:
-        case KeyEvent.KEYCODE_BUTTON_Y:
-        case KeyEvent.KEYCODE_BUTTON_B:
-            if (down) nativeOnJoystick(0,0,0,0,1);
-            else if (up) nativeOnJoystick(0,0,0,0,0);
+        case KeyEvent.KEYCODE_BUTTON_A: // Cross (X) -> FIRE
+        case KeyEvent.KEYCODE_BUTTON_X: // Square -> FIRE
+            if (down || up) {
+                onGamepadInputDetected();
+                p1Fire = down ? 1 : 0;
+                sendP1();
+            }
             return true;
-        case KeyEvent.KEYCODE_BUTTON_START:
-        case KeyEvent.KEYCODE_BUTTON_SELECT:
-            if (down) nativeOnReset();
+        case KeyEvent.KEYCODE_BUTTON_Y: // Triangle -> Toggle 1P/2P
+            if (firstDown) {
+                onGamepadInputDetected();
+                toggleTwoPlayerMode();
+            }
+            return true;
+        case KeyEvent.KEYCODE_BUTTON_B: // Circle -> reserved (never stops movement)
+            if (down || up) onGamepadInputDetected();
+            return true;
+        case KeyEvent.KEYCODE_BUTTON_SELECT: // SHARE -> Atari SELECT
+            if (firstDown) {
+                onGamepadInputDetected();
+                nativeOnSelect();
+            }
+            return true;
+        case KeyEvent.KEYCODE_BUTTON_START: // OPTIONS -> Atari RESET
+            if (firstDown) {
+                onGamepadInputDetected();
+                nativeOnReset();
+            }
             return true;
         }
         return super.dispatchKeyEvent(event);
@@ -233,13 +283,26 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
     @Override
     public boolean onGenericMotionEvent(MotionEvent event) {
         if ((event.getSource() & android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK) {
-            float x = event.getAxisValue(MotionEvent.AXIS_X);
-            float y = event.getAxisValue(MotionEvent.AXIS_Y);
-            if (Math.abs(x) < 0.3f && Math.abs(y) < 0.3f) {
-                nativeOnJoystick(0,0,0,0,0);
-                return true;
+            float sx = event.getAxisValue(MotionEvent.AXIS_X);
+            float sy = event.getAxisValue(MotionEvent.AXIS_Y);
+            float hx = event.getAxisValue(MotionEvent.AXIS_HAT_X);
+            float hy = event.getAxisValue(MotionEvent.AXIS_HAT_Y);
+            float x = Math.abs(hx) > 0.2f ? hx : sx;
+            float y = Math.abs(hy) > 0.2f ? hy : sy;
+            int up = y < -0.4f ? 1 : 0;
+            int down = y > 0.4f ? 1 : 0;
+            int left = x < -0.4f ? 1 : 0;
+            int right = x > 0.4f ? 1 : 0;
+            if (up != 0 || down != 0 || left != 0 || right != 0) {
+                onGamepadInputDetected();
             }
-            nativeOnJoystick((y<-0.5f)?1:0,(y>0.5f)?1:0,(x<-0.5f)?1:0,(x>0.5f)?1:0,0);
+            if (up != p1Up || down != p1Down || left != p1Left || right != p1Right) {
+                p1Up = up;
+                p1Down = down;
+                p1Left = left;
+                p1Right = right;
+                sendP1();
+            }
             return true;
         }
         return super.onGenericMotionEvent(event);
@@ -250,6 +313,7 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
 
         // Player 1 Smooth Circular D-Pad
         View dpadLayout = createCircleDpad(false);
+        p1ControlsGroup = dpadLayout;
         int dpadSize = dp(148);
         RelativeLayout.LayoutParams dpadParams = new RelativeLayout.LayoutParams(dpadSize, dpadSize);
         dpadParams.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
@@ -332,6 +396,23 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
         overlay.addView(btnReset);
         overlay.addView(btnSelect);
 
+        btnShowTouch = createTopButton("TOUCH");
+        RelativeLayout.LayoutParams showTouchParams = new RelativeLayout.LayoutParams(
+            RelativeLayout.LayoutParams.WRAP_CONTENT, dp(32));
+        showTouchParams.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+        showTouchParams.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
+        showTouchParams.setMargins(0, 0, dp(16), dp(16));
+        btnShowTouch.setLayoutParams(showTouchParams);
+        btnShowTouch.setAlpha(0.55f);
+        btnShowTouch.setVisibility(View.GONE);
+        btnShowTouch.setOnTouchListener((v, e) -> {
+            if (e.getAction() == MotionEvent.ACTION_DOWN) {
+                setTouchControlsVisible(true);
+            }
+            return true;
+        });
+        overlay.addView(btnShowTouch);
+
         fpsText = new TextView(this);
         fpsText.setText("-- FPS");
         fpsText.setTextColor(Color.rgb(120, 255, 160));
@@ -367,8 +448,9 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
         btnToggle2P.setBackground(twoPlayerMode
             ? makePill(Color.argb(200, 0, 122, 220), Color.argb(220, 120, 200, 255), 1, 18)
             : makePill(Color.argb(135, 15, 20, 30), Color.argb(110, 255, 255, 255), 1, 18));
-        if (p2ControlsGroup != null) p2ControlsGroup.setVisibility(twoPlayerMode ? View.VISIBLE : View.GONE);
-        if (btnFireP2Ref != null) btnFireP2Ref.setVisibility(twoPlayerMode ? View.VISIBLE : View.GONE);
+        boolean showTouch = (btnShowTouch == null || btnShowTouch.getVisibility() != View.VISIBLE);
+        if (p2ControlsGroup != null) p2ControlsGroup.setVisibility(showTouch && twoPlayerMode ? View.VISIBLE : View.GONE);
+        if (btnFireP2Ref != null) btnFireP2Ref.setVisibility(showTouch && twoPlayerMode ? View.VISIBLE : View.GONE);
         if (btnFireP1Ref != null) {
             int size = dp(twoPlayerMode ? 68 : 78);
             RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(size, size);
