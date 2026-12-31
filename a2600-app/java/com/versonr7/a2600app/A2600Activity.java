@@ -74,7 +74,6 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
     private Button btnFireP1Ref;
     private Button btnFireP2Ref;
     private Button btnToggle2P;
-    private Button btnShowTouch;
     private boolean touchHiddenByPad = false;
     private View quickDrawer;
     private Button btnDrawerTouch;
@@ -216,7 +215,6 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
         if (p2ControlsGroup != null) p2ControlsGroup.setVisibility(visible && twoPlayerMode ? View.VISIBLE : View.GONE);
         if (btnFireP2Ref != null) btnFireP2Ref.setVisibility(visible && twoPlayerMode ? View.VISIBLE : View.GONE);
         touchVisibleState = visible;
-        if (btnShowTouch != null) btnShowTouch.setVisibility(visible ? View.GONE : View.VISIBLE);
         if (btnDrawerTouch != null) btnDrawerTouch.setText(visible ? "Touch: ON" : "Touch: OFF");
     }
 
@@ -528,23 +526,6 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
         quickDrawer.setLayoutParams(drawerParams);
         overlay.addView(quickDrawer);
 
-        btnShowTouch = createTopButton("TOUCH");
-        RelativeLayout.LayoutParams showTouchParams = new RelativeLayout.LayoutParams(
-            RelativeLayout.LayoutParams.WRAP_CONTENT, dp(32));
-        showTouchParams.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
-        showTouchParams.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
-        showTouchParams.setMargins(0, 0, dp(16), dp(16));
-        btnShowTouch.setLayoutParams(showTouchParams);
-        btnShowTouch.setAlpha(0.55f);
-        btnShowTouch.setVisibility(View.GONE);
-        btnShowTouch.setOnTouchListener((v, e) -> {
-            if (e.getAction() == MotionEvent.ACTION_DOWN) {
-                setTouchControlsVisible(true);
-            }
-            return true;
-        });
-        overlay.addView(btnShowTouch);
-
         fpsText = new TextView(this);
         fpsText.setText("-- FPS");
         fpsText.setTextColor(Color.rgb(120, 255, 160));
@@ -580,7 +561,7 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
         btnToggle2P.setBackground(twoPlayerMode
             ? makePill(Color.argb(200, 0, 122, 220), Color.argb(220, 120, 200, 255), 1, 18)
             : makePill(Color.argb(135, 15, 20, 30), Color.argb(110, 255, 255, 255), 1, 18));
-        boolean showTouch = (btnShowTouch == null || btnShowTouch.getVisibility() != View.VISIBLE);
+        boolean showTouch = touchVisibleState;
         if (p2ControlsGroup != null) p2ControlsGroup.setVisibility(showTouch && twoPlayerMode ? View.VISIBLE : View.GONE);
         if (btnFireP2Ref != null) btnFireP2Ref.setVisibility(showTouch && twoPlayerMode ? View.VISIBLE : View.GONE);
         if (btnFireP1Ref != null) {
