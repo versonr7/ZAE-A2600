@@ -27,6 +27,9 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
 
 public class A2600Activity extends Activity implements SurfaceHolder.Callback {
     private static final String TAG = "A2600";
@@ -73,6 +76,9 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
     private Button btnToggle2P;
     private Button btnShowTouch;
     private boolean touchHiddenByPad = false;
+    private View quickDrawer;
+    private Button btnDrawerTouch;
+    private boolean touchVisibleState = true;
     private TextView fpsText;
     private int p1Up, p1Down, p1Left, p1Right, p1Fire;
     private int p2Up, p2Down, p2Left, p2Right, p2Fire;
@@ -209,7 +215,109 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
         if (btnFireP1Ref != null) btnFireP1Ref.setVisibility(vis);
         if (p2ControlsGroup != null) p2ControlsGroup.setVisibility(visible && twoPlayerMode ? View.VISIBLE : View.GONE);
         if (btnFireP2Ref != null) btnFireP2Ref.setVisibility(visible && twoPlayerMode ? View.VISIBLE : View.GONE);
+        touchVisibleState = visible;
         if (btnShowTouch != null) btnShowTouch.setVisibility(visible ? View.GONE : View.VISIBLE);
+        if (btnDrawerTouch != null) btnDrawerTouch.setText(visible ? "Touch: ON" : "Touch: OFF");
+    }
+
+    private void applyControlsAlpha(float alpha) {
+        if (p1ControlsGroup != null) p1ControlsGroup.setAlpha(alpha);
+        if (btnFireP1Ref != null) btnFireP1Ref.setAlpha(alpha);
+        if (p2ControlsGroup != null) p2ControlsGroup.setAlpha(alpha);
+        if (btnFireP2Ref != null) btnFireP2Ref.setAlpha(alpha);
+    }
+
+    private void applyControlsScale(float scale) {
+        View[] views = {p1ControlsGroup, btnFireP1Ref, p2ControlsGroup, btnFireP2Ref};
+        for (View v : views) {
+            if (v != null) {
+                v.setScaleX(scale);
+                v.setScaleY(scale);
+            }
+        }
+    }
+
+    private View createQuickDrawer() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackground(makePill(Color.argb(215, 14, 18, 28), Color.argb(110, 255, 255, 255), 1, 16));
+        scroll.setPadding(dp(12), dp(12), dp(12), dp(12));
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+
+        TextView title = new TextView(this);
+        title.setText("Quick Menu");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(13);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setPadding(0, 0, 0, dp(10));
+        col.addView(title);
+
+        btnDrawerTouch = createTopButton("Touch: ON");
+        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(36));
+        btnLp.setMargins(0, 0, 0, dp(10));
+        btnDrawerTouch.setLayoutParams(btnLp);
+        btnDrawerTouch.setOnClickListener(v -> {
+            touchHiddenByPad = false;
+            setTouchControlsVisible(!touchVisibleState);
+        });
+        col.addView(btnDrawerTouch);
+
+        TextView opLabel = new TextView(this);
+        opLabel.setText("Opacity: 100%");
+        opLabel.setTextColor(Color.rgb(210, 220, 235));
+        opLabel.setTextSize(11);
+        col.addView(opLabel);
+
+        SeekBar opBar = new SeekBar(this);
+        opBar.setMax(80);
+        opBar.setProgress(80);
+        opBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar sb, int p, boolean fromUser) {
+                int pct = 20 + p;
+                opLabel.setText("Opacity: " + pct + "%");
+                applyControlsAlpha(pct / 100f);
+            }
+            @Override public void onStartTrackingTouch(SeekBar sb) {}
+            @Override public void onStopTrackingTouch(SeekBar sb) {}
+        });
+        col.addView(opBar);
+
+        TextView scLabel = new TextView(this);
+        scLabel.setText("Scale: 100%");
+        scLabel.setTextColor(Color.rgb(210, 220, 235));
+        scLabel.setTextSize(11);
+        scLabel.setPadding(0, dp(8), 0, 0);
+        col.addView(scLabel);
+
+        SeekBar scBar = new SeekBar(this);
+        scBar.setMax(60);
+        scBar.setProgress(30);
+        scBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar sb, int p, boolean fromUser) {
+                int pct = 70 + p;
+                scLabel.setText("Scale: " + pct + "%");
+                applyControlsScale(pct / 100f);
+            }
+            @Override public void onStartTrackingTouch(SeekBar sb) {}
+            @Override public void onStopTrackingTouch(SeekBar sb) {}
+        });
+        col.addView(scBar);
+
+        Button btnClose = createTopButton("Close");
+        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(34));
+        closeLp.setMargins(0, dp(12), 0, 0);
+        btnClose.setLayoutParams(closeLp);
+        btnClose.setOnClickListener(v -> {
+            if (quickDrawer != null) quickDrawer.setVisibility(View.GONE);
+        });
+        col.addView(btnClose);
+
+        scroll.addView(col);
+        scroll.setVisibility(View.GONE);
+        return scroll;
     }
 
     @Override
@@ -395,6 +503,30 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
         overlay.addView(btnToggle2P);
         overlay.addView(btnReset);
         overlay.addView(btnSelect);
+
+        Button btnMenu = createTopButton("≡");
+        RelativeLayout.LayoutParams menuParams = new RelativeLayout.LayoutParams(
+            RelativeLayout.LayoutParams.WRAP_CONTENT, dp(36));
+        menuParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+        menuParams.addRule(RelativeLayout.LEFT_OF, btnSelect.getId());
+        menuParams.setMargins(0, dp(16), dp(8), 0);
+        btnMenu.setLayoutParams(menuParams);
+        btnMenu.setOnClickListener(v -> {
+            if (quickDrawer != null) {
+                boolean show = quickDrawer.getVisibility() != View.VISIBLE;
+                quickDrawer.setVisibility(show ? View.VISIBLE : View.GONE);
+            }
+        });
+        overlay.addView(btnMenu);
+
+        quickDrawer = createQuickDrawer();
+        RelativeLayout.LayoutParams drawerParams = new RelativeLayout.LayoutParams(
+            dp(190), RelativeLayout.LayoutParams.WRAP_CONTENT);
+        drawerParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+        drawerParams.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
+        drawerParams.setMargins(0, dp(60), dp(18), dp(18));
+        quickDrawer.setLayoutParams(drawerParams);
+        overlay.addView(quickDrawer);
 
         btnShowTouch = createTopButton("TOUCH");
         RelativeLayout.LayoutParams showTouchParams = new RelativeLayout.LayoutParams(

@@ -457,6 +457,7 @@ pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeOnFrame(
                 zae_a2600::tia::FB_HEIGHT as i32,
                 &mem.tia.framebuffer,
             );
+            tex.set_filter_nearest(true);
             batch.begin_frame();
             batch.is_msdf = false; // ✅ هذه صورة لعبة وليست نص
             batch.set_texture(tex);
