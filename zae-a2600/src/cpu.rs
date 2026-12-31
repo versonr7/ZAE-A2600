@@ -138,8 +138,8 @@ impl Cpu {
     fn read_byte(&mut self, mem: &mut Memory, addr: u16) -> u8 {
         mem.read(addr)
     }
-        fn write_byte(&mut self, mem: &mut Memory, addr: u16, value: u8) {
-        if (addr & 0x1F80) == 0 {
+    fn write_byte(&mut self, mem: &mut Memory, addr: u16, value: u8) {
+        if (addr & 0x1080) == 0 {
             self.pending_write = Some((addr, value));
         } else {
             mem.write(addr, value);
@@ -1698,24 +1698,26 @@ impl Cpu {
         while total_cpu < target_cpu_cycles {
             if mem.tia.wsync {
                 // ✅ WSYNC نشط: TIA تتقدم حتى نهاية السطر، وCPU متوقف.
-                let remaining_tia = SCANLINE_CYCLES - mem.tia.cycle_in_scanline;
-                mem.tia.tick_cycle(remaining_tia);
-                mem.tick_riot((remaining_tia + 2) / 3);
-                mem.tia.wsync = false;
-                // لا نضيف دورات CPU هنا، لأن CPU لم يتقدم.
-                    } else {
-            let cpu_cycles = self.step_cycle(mem) as u32;
-            if cpu_cycles > 0 {
-                // ✅ كل دورة CPU = 3 دورات TIA
-                mem.tia.tick_cycle(cpu_cycles * 3);
-                mem.tick_riot(cpu_cycles);
-                if let Some((addr, val)) = self.pending_write.take() {
-                    mem.write(addr, val);
+                if mem.tia.cycle_in_scanline > 0 {
+                    let remaining_tia = SCANLINE_CYCLES - mem.tia.cycle_in_scanline;
+                    let stalled_cpu = (remaining_tia + 2) / 3;
+                    mem.tia.tick_cycle(remaining_tia);
+                    mem.tick_riot(stalled_cpu);
+                    total_cpu += stalled_cpu;
                 }
-                total_cpu += cpu_cycles;
+                mem.tia.wsync = false;
+            } else {
+                let cpu_cycles = self.step_cycle(mem) as u32;
+                if cpu_cycles > 0 {
+                    // ✅ كل دورة CPU = 3 دورات TIA
+                    mem.tia.tick_cycle(cpu_cycles * 3);
+                    mem.tick_riot(cpu_cycles);
+                    if let Some((addr, val)) = self.pending_write.take() {
+                        mem.write(addr, val);
+                    }
+                    total_cpu += cpu_cycles;
+                }
             }
-        }
-
         }
         total_cpu
     }

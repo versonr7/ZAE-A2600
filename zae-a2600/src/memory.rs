@@ -89,24 +89,28 @@ impl Memory {
                 self.riot_prescaler_value = 1;
                 self.riot_prescaler = 1;
                 self.riot_timer_started = false; // ✅ لا تبدأ العد فوراً
+                self.riot_underflow = false;
             }
             0x15 => {
                 self.riot_timer = value;
                 self.riot_prescaler_value = 8;
                 self.riot_prescaler = 8;
                 self.riot_timer_started = false;
+                self.riot_underflow = false;
             }
             0x16 => {
                 self.riot_timer = value;
                 self.riot_prescaler_value = 64;
                 self.riot_prescaler = 64;
                 self.riot_timer_started = false;
+                self.riot_underflow = false;
             }
             0x17 => {
                 self.riot_timer = value;
                 self.riot_prescaler_value = 1024;
                 self.riot_prescaler = 1024;
                 self.riot_timer_started = false;
+                self.riot_underflow = false;
             }
             0x02 => {
                 self.riot_regs[2] = value;
@@ -127,9 +131,14 @@ impl Memory {
                 self.riot_prescaler -= 1;
             }
             if self.riot_prescaler == 0 {
-                self.riot_prescaler = self.riot_prescaler_value;
                 if self.riot_timer > 0 {
                     self.riot_timer -= 1;
+                    self.riot_prescaler = self.riot_prescaler_value;
+                } else {
+                    self.riot_timer = 0xFF;
+                    self.riot_underflow = true;
+                    self.riot_prescaler_value = 1;
+                    self.riot_prescaler = 1;
                 }
             }
         }
