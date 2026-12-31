@@ -152,6 +152,12 @@ impl Cpu {
         (hi << 8) | lo
     }
 
+    fn read_word_zp(&mut self, mem: &mut Memory, addr: u16) -> u16 {
+        let lo = self.read_byte(mem, addr & 0xFF) as u16;
+        let hi = self.read_byte(mem, addr.wrapping_add(1) & 0xFF) as u16;
+        (hi << 8) | lo
+    }
+
     // --- أنماط العنونة ---
     fn immediate(&mut self, mem: &mut Memory) -> u8 {
         let val = self.read_byte(mem, self.pc);
@@ -189,7 +195,7 @@ impl Cpu {
         let zp = self.read_byte(mem, self.pc) as u16;
         self.pc = self.pc.wrapping_add(1);
         let addr = (zp.wrapping_add(self.x as u16) & 0xFF) as u16;
-        self.read_word(mem, addr)
+        self.read_word_zp(mem, addr)
     }
 
     fn zero_page_y(&mut self, mem: &mut Memory) -> u16 {
@@ -215,7 +221,7 @@ impl Cpu {
     fn indirect_y(&mut self, mem: &mut Memory) -> (u16, bool) {
         let zp = self.read_byte(mem, self.pc) as u16;
         self.pc = self.pc.wrapping_add(1);
-        let base = self.read_word(mem, zp);
+        let base = self.read_word_zp(mem, zp);
         let addr = base.wrapping_add(self.y as u16);
         let crossed = (base & 0xFF) + (self.y as u16) > 0xFF;
         (addr, crossed)

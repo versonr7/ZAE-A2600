@@ -606,9 +606,6 @@ impl Tia {
                 self.hmove_pending_m0 = 0;
                 self.hmove_pending_m1 = 0;
                 self.hmove_pending_bl = 0;
-                self.hmove_delay = 0;
-                self.hmove_ripple = 0;
-                self.hmove_latch = false;
             }
             0x2C => {
                 self.cxm0p = 0;
@@ -720,7 +717,7 @@ impl Tia {
     #[inline]
     fn render_pixel(&mut self, row: usize, x: usize) {
         let idx = (row * FB_WIDTH + x) * 4;
-        if self.vblank {
+        if self.vblank || (self.hmove_latch && x < 8) {
             self.framebuffer[idx] = 0;
             self.framebuffer[idx + 1] = 0;
             self.framebuffer[idx + 2] = 0;

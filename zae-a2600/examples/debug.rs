@@ -1,4 +1,4 @@
-use zae_a2600::{cpu::Cpu, memory::Memory};
+use zae_a2600::{cpu::Cpu, memory::Memory, tia::{FB_HEIGHT, FB_WIDTH}};
 
 fn main() {
     let rom = include_bytes!("../../roms/Collect_NTSC.bin");
@@ -8,35 +8,25 @@ fn main() {
     let mut cpu = Cpu::new();
     cpu.reset(&mut mem);
 
-    // تشغيل 30 إطاراً حتى يستقر الرسم
-    for _ in 0..30 {
+    for _ in 0..45 {
         cpu.run_frame(&mut mem);
     }
 
-    // طباعة حالة السطر 100
-    let mut seen = false;
-    for _ in 0..19912 {
-        if mem.tia.wsync {
-            let rem = 228 - mem.tia.cycle_in_scanline;
-            mem.tia.tick_cycle(rem);
-            mem.tick_riot(rem / 3);
-            mem.tia.wsync = false;
-        } else {
-            let c = cpu.step_cycle(&mut mem) as u32;
-            if c > 0 {
-                mem.tia.tick_cycle(c * 3);
-                mem.tick_riot(c);
-            }
+    let c0 = {
+        let i = (180 * FB_WIDTH + 20) * 4;
+        (mem.tia.framebuffer[i], mem.tia.framebuffer[i+1], mem.tia.framebuffer[i+2])
+    };
+    println!("bg@row180,x20 = {:?}, FB={}x{}", c0, FB_WIDTH, FB_HEIGHT);
+    for row in 150..FB_HEIGHT {
+        let mut s = String::new();
+        let mut diff = 0;
+        for x in 48..112 {
+            let i = (row * FB_WIDTH + x) * 4;
+            let c = (mem.tia.framebuffer[i], mem.tia.framebuffer[i+1], mem.tia.framebuffer[i+2]);
+            if c == c0 { s.push('.'); } else { s.push('#'); diff += 1; }
         }
-        if mem.tia.scanline == 100 && !seen {
-            seen = true;
-            println!(
-                "scanline=100 p0={} p1={} m0={} m1={} bl={} pf0={:02X} pf1={:02X} pf2={:02X} colubk={:02X} colupf={:02X} ctrlpf={:02X}",
-                mem.tia.hpos_p0, mem.tia.hpos_p1,
-                mem.tia.hpos_m0, mem.tia.hpos_m1, mem.tia.hpos_bl,
-                mem.tia.pf0, mem.tia.pf1, mem.tia.pf2,
-                mem.tia.colubk, mem.tia.colupf, mem.tia.ctrlpf
-            );
+        if diff > 0 {
+            println!("{:3}: {}", row, s);
         }
     }
 }
