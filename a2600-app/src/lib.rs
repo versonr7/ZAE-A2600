@@ -9,7 +9,7 @@ use core::sync::atomic::{AtomicBool, AtomicI32, AtomicPtr, AtomicU32, AtomicU8, 
 mod glyphs_msdf;
 use glyphs_msdf::FONT_GLYPHS;
 
-use za_audio::AudioOutput;
+use za_audio::{AudioOutput, UiSound, UiSynth};
 use za_gles::font::BitmapFont;
 use za_gles::{BackdropParams, BackdropRenderer, BatchRenderer, GlContext, RoundedRenderer, Texture};
 use za_math::{Color, Mat4, Rect};
@@ -151,6 +151,30 @@ static EMU_INITIALIZED: AtomicBool = AtomicBool::new(false);
 static mut AUDIO_STORAGE: MaybeUninit<AudioOutput> = MaybeUninit::uninit();
 static AUDIO: AtomicPtr<AudioOutput> = AtomicPtr::new(core::ptr::null_mut());
 static AUDIO_TRIED: AtomicBool = AtomicBool::new(false);
+
+// Shared UI synth queue (0=none, 1=Startup, 2=Tick, 3=Select, 4=Confirm, 5=Toggle)
+static PENDING_SOUND: AtomicU8 = AtomicU8::new(0);
+static mut UI_SYNTH: UiSynth = UiSynth::new(44100.0);
+static mut UI_AUDIO_BUF: [i16; 735] = [0; 735]; // ~16.6 ms at 44.1 kHz
+static mut UI_AUDIO_POS: usize = 0;
+static mut UI_AUDIO_LEN: usize = 0;
+
+#[inline]
+fn queue_ui_sound(code: u8) {
+    PENDING_SOUND.store(code, Ordering::Release);
+}
+
+#[inline]
+fn decode_ui_sound(code: u8) -> Option<UiSound> {
+    match code {
+        1 => Some(UiSound::Startup),
+        2 => Some(UiSound::Tick),
+        3 => Some(UiSound::Select),
+        4 => Some(UiSound::Confirm),
+        5 => Some(UiSound::Toggle),
+        _ => None,
+    }
+}
 
 #[no_mangle]
 pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeOnReset(
@@ -361,7 +385,11 @@ pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeSetAppMode(
     _class: *mut c_void,
     mode: i32,
 ) {
-    APP_MODE.store(if mode != 0 { 1 } else { 0 }, Ordering::Release);
+    let next = if mode != 0 { 1 } else { 0 };
+    let prev = APP_MODE.swap(next, Ordering::AcqRel);
+    if prev != 0 && next == 0 {
+        queue_ui_sound(3); // Back to menu sound
+    }
 }
 
 #[no_mangle]
@@ -385,13 +413,24 @@ pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeOnTouch(
         let h = HEIGHT.load(Ordering::Acquire) as f32;
         if w > 0.0 && h > 0.0 {
             match XMB_STATE.handle_touch_xy(x, y, w, h) {
+                TouchAction::TabChanged(_) => {
+                    queue_ui_sound(3); // Select
+                }
+                TouchAction::GameSelected(_) => {
+                    queue_ui_sound(2); // Tick
+                }
                 TouchAction::PlayGame(_) => {
+                    queue_ui_sound(4); // Confirm
                     APP_MODE.store(1, Ordering::Release);
                 }
                 TouchAction::ImportRom => {
+                    queue_ui_sound(3); // Select
                     PENDING_IMPORT_ROM.store(true, Ordering::Release);
                 }
-                _ => {}
+                TouchAction::SettingChanged(_) => {
+                    queue_ui_sound(5); // Toggle
+                }
+                TouchAction::None => {}
             }
         }
     }
@@ -536,6 +575,38 @@ pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeOnFrame(
                 batch.is_msdf = true;
                 za_xmb::draw_xmb_text(batch, &XMB_STATE, font, w, h);
                 batch.end_frame(&matrix, time, 0.0, 0.0);
+            }
+
+            // --- Shared UI Audio (ZAVOGLES-GUI synth -> AAudio 44.1 kHz) ---
+            if AUDIO.load(Ordering::Acquire).is_null() && !AUDIO_TRIED.swap(true, Ordering::AcqRel) {
+                match AudioOutput::new(zae_a2600::tia::AUDIO_SAMPLE_RATE as i32) {
+                    Ok(out) => {
+                        AUDIO_STORAGE.write(out);
+                        AUDIO.store(AUDIO_STORAGE.as_mut_ptr(), Ordering::Release);
+                        UI_SYNTH.trigger(UiSound::Startup);
+                        UI_AUDIO_POS = 0;
+                        UI_AUDIO_LEN = 0;
+                        logfox!("A2600", "AAudio started at 44100Hz (UI + TIA shared)");
+                    }
+                    Err(e) => {
+                        logfox!("A2600", "ERROR: AAudio failed: {}", e);
+                    }
+                }
+            }
+            let audio_ptr = AUDIO.load(Ordering::Acquire);
+            if !audio_ptr.is_null() {
+                if let Some(snd) = decode_ui_sound(PENDING_SOUND.swap(0, Ordering::AcqRel)) {
+                    UI_SYNTH.trigger(snd);
+                }
+                if UI_AUDIO_POS >= UI_AUDIO_LEN {
+                    UI_SYNTH.fill_i16(&mut UI_AUDIO_BUF);
+                    UI_AUDIO_POS = 0;
+                    UI_AUDIO_LEN = UI_AUDIO_BUF.len();
+                }
+                let written = (*audio_ptr).write_i16(&UI_AUDIO_BUF[UI_AUDIO_POS..UI_AUDIO_LEN]);
+                if written > 0 {
+                    UI_AUDIO_POS += written as usize;
+                }
             }
 
             if RUNNING.load(Ordering::Acquire) {
