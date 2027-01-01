@@ -126,8 +126,8 @@ impl Drop for FrameLockGuard {
 static mut GL_CTX_STORAGE: MaybeUninit<GlContext> = MaybeUninit::uninit();
 static GL_CTX: AtomicPtr<GlContext> = AtomicPtr::new(core::ptr::null_mut());
 
-static mut BATCH_STORAGE: MaybeUninit<BatchRenderer<400, 600>> = MaybeUninit::uninit();
-static BATCH: AtomicPtr<BatchRenderer<400, 600>> = AtomicPtr::new(core::ptr::null_mut());
+static mut BATCH_STORAGE: MaybeUninit<BatchRenderer<2048, 3072>> = MaybeUninit::uninit();
+static BATCH: AtomicPtr<BatchRenderer<2048, 3072>> = AtomicPtr::new(core::ptr::null_mut());
 
 static JOY_UP: AtomicBool = AtomicBool::new(false);
 static JOY_DOWN: AtomicBool = AtomicBool::new(false);
@@ -404,7 +404,7 @@ pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeOnFrame(
             }
             ctx.setup_gl_state();
 
-            if let Ok(batch) = BatchRenderer::<400, 600>::new() {
+            if let Ok(batch) = BatchRenderer::<2048, 3072>::new() {
                 BATCH_STORAGE.write(batch);
                 BATCH.store(BATCH_STORAGE.as_mut_ptr(), Ordering::Release);
             }

@@ -207,6 +207,15 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
     }
 
     @Override
+    public void onBackPressed() {
+        if (nativeGetAppMode() != 0) {
+            nativeSetAppMode(0);
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
         stopRenderThread();
