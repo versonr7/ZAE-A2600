@@ -103,6 +103,7 @@ pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeRomCommit(
 }
 static INITIALIZED: AtomicBool = AtomicBool::new(false);
 static FRAME_LOCK: AtomicBool = AtomicBool::new(false);
+static NEED_MAKE_CURRENT: AtomicBool = AtomicBool::new(false);
 
 struct FrameLockGuard;
 impl FrameLockGuard {
