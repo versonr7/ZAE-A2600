@@ -3,13 +3,19 @@
 
 use core::ffi::{c_int, c_void};
 use core::mem::MaybeUninit;
-use core::sync::atomic::{AtomicBool, AtomicI32, AtomicPtr, AtomicU32, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicI32, AtomicPtr, AtomicU32, AtomicU8, Ordering};
 
-use za_gles::{BatchRenderer, GlContext, Texture};
+#[path = "../../../ZAVOGLES-GUI/za-app/src/glyphs_msdf.rs"]
+mod glyphs_msdf;
+use glyphs_msdf::FONT_GLYPHS;
+
+use za_audio::AudioOutput;
+use za_gles::font::BitmapFont;
+use za_gles::{BackdropParams, BackdropRenderer, BatchRenderer, GlContext, RoundedRenderer, Texture};
 use za_math::{Color, Mat4, Rect};
 use za_sys::NativeWindow;
+use za_xmb::{TouchAction, XmbState};
 use zae_a2600::{cpu::Cpu, memory::Memory};
-use za_audio::AudioOutput;
 
 // ===== LOGGING =====
 #[macro_export]
@@ -33,6 +39,20 @@ macro_rules! logfox {
 static RUNNING: AtomicBool = AtomicBool::new(false);
 static WIDTH: AtomicI32 = AtomicI32::new(0);
 static HEIGHT: AtomicI32 = AtomicI32::new(0);
+// 0 = ZAVOGLES-GUI Menu, 1 = ZAE-A2600 Playing
+static APP_MODE: AtomicU8 = AtomicU8::new(0);
+static PENDING_IMPORT_ROM: AtomicBool = AtomicBool::new(false);
+static XMB_STATE: XmbState = XmbState::new();
+static mut UI_TIME_MS: u32 = 0;
+static mut BACKDROP_STORAGE: MaybeUninit<BackdropRenderer> = MaybeUninit::uninit();
+static BACKDROP: AtomicPtr<BackdropRenderer> = AtomicPtr::new(core::ptr::null_mut());
+static mut ROUNDED_STORAGE: MaybeUninit<RoundedRenderer> = MaybeUninit::uninit();
+static ROUNDED: AtomicPtr<RoundedRenderer> = AtomicPtr::new(core::ptr::null_mut());
+static mut FONT_STORAGE: MaybeUninit<BitmapFont> = MaybeUninit::uninit();
+static FONT: AtomicPtr<BitmapFont> = AtomicPtr::new(core::ptr::null_mut());
+static FONT_ATLAS_BYTES: &[u8] = include_bytes!("../../../ZAVOGLES-GUI/assets/font_msdf.rgba");
+const FONT_ATLAS_W: i32 = 1024;
+const FONT_ATLAS_H: i32 = 1024;
 
 // ===== EXTERNAL ROM LOADER (zero-alloc, lock-free) =====
 const MAX_ROM_SIZE: usize = 65536;
@@ -290,13 +310,53 @@ pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeOnDestroy(
 }
 
 #[no_mangle]
+pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeGetAppMode(
+    _env: *mut c_void,
+    _class: *mut c_void,
+) -> i32 {
+    APP_MODE.load(Ordering::Acquire) as i32
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeSetAppMode(
+    _env: *mut c_void,
+    _class: *mut c_void,
+    mode: i32,
+) {
+    APP_MODE.store(if mode != 0 { 1 } else { 0 }, Ordering::Release);
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeConsumeImportRom(
+    _env: *mut c_void,
+    _class: *mut c_void,
+) -> i32 {
+    if PENDING_IMPORT_ROM.swap(false, Ordering::AcqRel) { 1 } else { 0 }
+}
+
+#[no_mangle]
 pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeOnTouch(
     _env: *mut c_void,
     _class: *mut c_void,
-    _x: f32,
-    _y: f32,
-    _action: i32,
+    x: f32,
+    y: f32,
+    action: i32,
 ) {
+    if action == 0 && APP_MODE.load(Ordering::Acquire) == 0 {
+        let w = WIDTH.load(Ordering::Acquire) as f32;
+        let h = HEIGHT.load(Ordering::Acquire) as f32;
+        if w > 0.0 && h > 0.0 {
+            match XMB_STATE.handle_touch_xy(x, y, w, h) {
+                TouchAction::PlayGame(_) => {
+                    APP_MODE.store(1, Ordering::Release);
+                }
+                TouchAction::ImportRom => {
+                    PENDING_IMPORT_ROM.store(true, Ordering::Release);
+                }
+                _ => {}
+            }
+        }
+    }
 }
 
 #[no_mangle]
@@ -361,6 +421,68 @@ pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeOnFrame(
 
         ctx.update_viewport(w as i32, h as i32);
         ctx.clear();
+
+        if APP_MODE.load(Ordering::Acquire) == 0 {
+            let matrix = Mat4::ortho(0.0, w, h, 0.0, -1.0, 1.0);
+            UI_TIME_MS = UI_TIME_MS.wrapping_add(16);
+            let time = (UI_TIME_MS as f32) * 0.001;
+
+            if BACKDROP.load(Ordering::Acquire).is_null() {
+                if let Ok(b) = BackdropRenderer::new() {
+                    BACKDROP_STORAGE.write(b);
+                    BACKDROP.store(BACKDROP_STORAGE.as_mut_ptr(), Ordering::Release);
+                }
+            }
+            let b_ptr = BACKDROP.load(Ordering::Acquire);
+            if !b_ptr.is_null() {
+                let backdrop = &*b_ptr;
+                let params = BackdropParams {
+                    theme: if XMB_STATE.is_oled() { 1.0 } else { 0.0 },
+                    wave_amp: XMB_STATE.wave_amp(),
+                    particle_density: XMB_STATE.particle_density(),
+                    shake: 0.0,
+                };
+                backdrop.draw(w, h, time, &params);
+            }
+
+            if ROUNDED.load(Ordering::Acquire).is_null() {
+                if let Ok(r) = RoundedRenderer::new() {
+                    ROUNDED_STORAGE.write(r);
+                    ROUNDED.store(ROUNDED_STORAGE.as_mut_ptr(), Ordering::Release);
+                }
+            }
+            let r_ptr = ROUNDED.load(Ordering::Acquire);
+            if !r_ptr.is_null() {
+                let rounded = &*r_ptr;
+                za_xmb::draw_xmb_rounded(rounded, &matrix, &XMB_STATE, w, h);
+            }
+
+            if FONT.load(Ordering::Acquire).is_null() {
+                if let Ok(f) = BitmapFont::from_atlas_data(
+                    FONT_ATLAS_BYTES,
+                    FONT_ATLAS_W,
+                    FONT_ATLAS_H,
+                    FONT_GLYPHS,
+                    60.0,
+                ) {
+                    FONT_STORAGE.write(f);
+                    FONT.store(FONT_STORAGE.as_mut_ptr(), Ordering::Release);
+                }
+            }
+            let f_ptr = FONT.load(Ordering::Acquire);
+            if !f_ptr.is_null() {
+                let font = &*f_ptr;
+                batch.begin_frame();
+                batch.is_msdf = true;
+                za_xmb::draw_xmb_text(batch, &XMB_STATE, font, w, h);
+                batch.end_frame(&matrix, time, 0.0, 0.0);
+            }
+
+            if RUNNING.load(Ordering::Acquire) {
+                let _ = ctx.swap_buffers();
+            }
+            return;
+        }
 
         #[inline(never)]
         unsafe fn init_emu_with_rom(rom: &[u8]) {

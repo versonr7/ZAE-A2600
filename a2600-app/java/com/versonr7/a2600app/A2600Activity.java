@@ -57,6 +57,9 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
     public static native void nativeRomBegin();
     public static native void nativeRomWrite8(int offset, long packed, int count);
     public static native void nativeRomCommit(int len);
+    public static native int nativeGetAppMode();
+    public static native void nativeSetAppMode(int mode);
+    public static native int nativeConsumeImportRom();
 
     private SurfaceView surfaceView;
     private volatile boolean running = false;
@@ -78,6 +81,8 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
     private View quickDrawer;
     private Button btnDrawerTouch;
     private boolean touchVisibleState = true;
+    private int lastAppMode = -1;
+    private View[] emulatorHudViews;
     private TextView fpsText;
     private int p1Up, p1Down, p1Left, p1Right, p1Fire;
     private int p2Up, p2Down, p2Left, p2Right, p2Fire;
@@ -99,6 +104,13 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
         FrameLayout rootLayout = new FrameLayout(this);
         surfaceView = new SurfaceView(this);
         surfaceView.getHolder().addCallback(this);
+        surfaceView.setOnTouchListener((v, e) -> {
+            if (nativeGetAppMode() == 0) {
+                nativeOnTouch(e.getX(), e.getY(), e.getActionMasked());
+                return true;
+            }
+            return false;
+        });
         rootLayout.addView(surfaceView, new FrameLayout.LayoutParams(
                                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         rootLayout.addView(createControlsOverlay(), new FrameLayout.LayoutParams(
@@ -218,6 +230,25 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
         if (btnDrawerTouch != null) btnDrawerTouch.setText(visible ? "Touch: ON" : "Touch: OFF");
     }
 
+    private void applyAppModeUi(int mode) {
+        boolean playing = (mode != 0);
+        int hudVis = playing ? View.VISIBLE : View.GONE;
+        if (emulatorHudViews != null) {
+            for (View v : emulatorHudViews) {
+                if (v != null) v.setVisibility(hudVis);
+            }
+        }
+        if (!playing) {
+            if (quickDrawer != null) quickDrawer.setVisibility(View.GONE);
+            if (p1ControlsGroup != null) p1ControlsGroup.setVisibility(View.GONE);
+            if (btnFireP1Ref != null) btnFireP1Ref.setVisibility(View.GONE);
+            if (p2ControlsGroup != null) p2ControlsGroup.setVisibility(View.GONE);
+            if (btnFireP2Ref != null) btnFireP2Ref.setVisibility(View.GONE);
+        } else {
+            setTouchControlsVisible(!touchHiddenByPad);
+        }
+    }
+
     private void applyControlsAlpha(float alpha) {
         if (p1ControlsGroup != null) p1ControlsGroup.setAlpha(alpha);
         if (btnFireP1Ref != null) btnFireP1Ref.setAlpha(alpha);
@@ -302,6 +333,17 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
             @Override public void onStopTrackingTouch(SeekBar sb) {}
         });
         col.addView(scBar);
+
+        Button btnBackMenu = createTopButton("Back to Menu");
+        LinearLayout.LayoutParams menuLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(34));
+        menuLp.setMargins(0, dp(12), 0, 0);
+        btnBackMenu.setLayoutParams(menuLp);
+        btnBackMenu.setOnClickListener(v -> {
+            if (quickDrawer != null) quickDrawer.setVisibility(View.GONE);
+            nativeSetAppMode(0);
+        });
+        col.addView(btnBackMenu);
 
         Button btnClose = createTopButton("Close");
         LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(
@@ -542,6 +584,9 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
         fpsParams.setMargins(0, dp(18), 0, 0);
         overlay.addView(fpsText, fpsParams);
 
+        emulatorHudViews = new View[]{ btnRom, btnToggle2P, btnSelect, btnReset, btnMenu, fpsText };
+        applyAppModeUi(0);
+
         btnFire.setOnTouchListener((v, e) -> handleFireTouch(e, btnFire, false));
         btnFireP2Ref.setOnTouchListener((v, e) -> handleFireTouch(e, btnFireP2Ref, true));
 
@@ -619,6 +664,7 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
                     nativeRomWrite8(i, packed, cnt);
                 }
                 nativeRomCommit(rom.length);
+                nativeSetAppMode(1);
                 Toast.makeText(this, "Loaded ROM: " + rom.length + " bytes", Toast.LENGTH_SHORT).show();
                 Log.i(TAG, "Imported ROM: " + rom.length + " bytes");
             } catch (Exception e) {
@@ -833,6 +879,15 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
             }
             if (!running) break;
             nativeOnFrame();
+
+            final int mode = nativeGetAppMode();
+            if (mode != lastAppMode) {
+                lastAppMode = mode;
+                runOnUiThread(() -> applyAppModeUi(mode));
+            }
+            if (nativeConsumeImportRom() != 0) {
+                runOnUiThread(this::openRomPicker);
+            }
 
             fpsFrames++;
             long now = System.nanoTime();
