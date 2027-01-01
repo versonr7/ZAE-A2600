@@ -58,6 +58,7 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
     public static native void nativeRomWrite8(int offset, long packed, int count);
     public static native void nativeRomCommit(int len);
     public static native int nativeGetAppMode();
+    public static native int nativeGetFpsOverlay();
     public static native void nativeSetAppMode(int mode);
     public static native int nativeConsumeImportRom();
 
@@ -249,6 +250,9 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
             for (View v : emulatorHudViews) {
                 if (v != null) v.setVisibility(hudVis);
             }
+        }
+        if (fpsText != null) {
+            fpsText.setVisibility((playing && nativeGetFpsOverlay() != 0) ? View.VISIBLE : View.GONE);
         }
         if (!playing) {
             if (quickDrawer != null) quickDrawer.setVisibility(View.GONE);

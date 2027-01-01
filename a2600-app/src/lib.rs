@@ -380,6 +380,14 @@ pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeGetAppMode(
 }
 
 #[no_mangle]
+pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeGetFpsOverlay(
+    _env: *mut c_void,
+    _class: *mut c_void,
+) -> i32 {
+    if XMB_STATE.fps_overlay() { 1 } else { 0 }
+}
+
+#[no_mangle]
 pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeSetAppMode(
     _env: *mut c_void,
     _class: *mut c_void,
