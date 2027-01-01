@@ -191,29 +191,50 @@ pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeOnRenderThreadE
     _env: *mut c_void,
     _class: *mut c_void,
 ) {
+    RUNNING.store(false, Ordering::Release);
+    INITIALIZED.store(false, Ordering::Release);
+    NEED_MAKE_CURRENT.store(false, Ordering::Release);
+
+    let _guard = FrameLockGuard::try_acquire();
+
     unsafe {
-        let ctx_ptr = GL_CTX.load(Ordering::Acquire);
-        if !ctx_ptr.is_null() {
-            let _ = (*ctx_ptr).make_current();
+        let ctx_ptr = GL_CTX.swap(core::ptr::null_mut(), Ordering::AcqRel);
+        let has_current = if !ctx_ptr.is_null() {
+            match (*ctx_ptr).make_current() {
+                Ok(()) => true,
+                Err(e) => {
+                    logfox!("ZAVOGLES", "WARN: make_current failed on exit: {}", e);
+                    false
+                }
+            }
+        } else {
+            false
+        };
+
+        if !FONT.swap(core::ptr::null_mut(), Ordering::AcqRel).is_null() && has_current {
+            core::ptr::drop_in_place(FONT_STORAGE.as_mut_ptr());
         }
-        if !SCREEN_TEX.load(Ordering::Relaxed).is_null() {
+        if !SCREEN_TEX.swap(core::ptr::null_mut(), Ordering::AcqRel).is_null() && has_current {
             core::ptr::drop_in_place(SCREEN_TEX_STORAGE.as_mut_ptr());
-            SCREEN_TEX.store(core::ptr::null_mut(), Ordering::Release);
         }
-        if !BATCH.load(Ordering::Relaxed).is_null() {
+        if !BATCH.swap(core::ptr::null_mut(), Ordering::AcqRel).is_null() && has_current {
             core::ptr::drop_in_place(BATCH_STORAGE.as_mut_ptr());
-            BATCH.store(core::ptr::null_mut(), Ordering::Release);
         }
-              if !AUDIO.load(Ordering::Relaxed).is_null() {
+        if !ROUNDED.swap(core::ptr::null_mut(), Ordering::AcqRel).is_null() && has_current {
+            core::ptr::drop_in_place(ROUNDED_STORAGE.as_mut_ptr());
+        }
+        if !BACKDROP.swap(core::ptr::null_mut(), Ordering::AcqRel).is_null() && has_current {
+            core::ptr::drop_in_place(BACKDROP_STORAGE.as_mut_ptr());
+        }
+
+        if !AUDIO.swap(core::ptr::null_mut(), Ordering::AcqRel).is_null() {
             core::ptr::drop_in_place(AUDIO_STORAGE.as_mut_ptr());
-            AUDIO.store(core::ptr::null_mut(), Ordering::Release);
         }
-        if !GL_CTX.load(Ordering::Relaxed).is_null() {
-            core::ptr::drop_in_place(GL_CTX_STORAGE.as_mut_ptr());
-            GL_CTX.store(core::ptr::null_mut(), Ordering::Release);
-        }
-        INITIALIZED.store(false, Ordering::Release);
         AUDIO_TRIED.store(false, Ordering::Release);
+
+        if !ctx_ptr.is_null() {
+            core::ptr::drop_in_place(GL_CTX_STORAGE.as_mut_ptr());
+        }
     }
 }
 
@@ -241,10 +262,6 @@ pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeOnSurfaceCreate
         if let Some(win) = NativeWindow::from_raw(anw) {
             let w = win.width();
             let h = win.height();
-            WIDTH.store(w, Ordering::Release);
-            HEIGHT.store(h, Ordering::Release);
-            INITIALIZED.store(true, Ordering::Release);
-            RUNNING.store(true, Ordering::Release);
 
             let ctx_ptr = GL_CTX.load(Ordering::Acquire);
             if ctx_ptr.is_null() {
@@ -252,17 +269,32 @@ pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeOnSurfaceCreate
                     Ok(ctx) => {
                         GL_CTX_STORAGE.write(ctx);
                         GL_CTX.store(GL_CTX_STORAGE.as_mut_ptr(), Ordering::Release);
+                        NEED_MAKE_CURRENT.store(true, Ordering::Release);
                         logfox!("ZAVOGLES", "EGL context created for the first time");
                     }
-                    Err(e) => logfox!("ZAVOGLES", "ERROR: GlContext failed: {}", e),
+                    Err(e) => {
+                        logfox!("ZAVOGLES", "ERROR: GlContext failed: {}", e);
+                        return;
+                    }
                 }
             } else {
                 let ctx = &mut *ctx_ptr;
                 match ctx.update_surface(win) {
-                    Ok(()) => logfox!("ZAVOGLES", "EGL surface updated successfully"),
-                    Err(e) => logfox!("ZAVOGLES", "ERROR: update_surface failed: {}", e),
+                    Ok(()) => {
+                        NEED_MAKE_CURRENT.store(true, Ordering::Release);
+                        logfox!("ZAVOGLES", "EGL surface updated successfully");
+                    }
+                    Err(e) => {
+                        logfox!("ZAVOGLES", "ERROR: update_surface failed: {}", e);
+                        return;
+                    }
                 }
             }
+
+            WIDTH.store(w, Ordering::Release);
+            HEIGHT.store(h, Ordering::Release);
+            INITIALIZED.store(true, Ordering::Release);
+            RUNNING.store(true, Ordering::Release);
         }
     }
 }
@@ -274,8 +306,10 @@ pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeOnSurfaceChange
     width: i32,
     height: i32,
 ) {
-    WIDTH.store(width, Ordering::Release);
-    HEIGHT.store(height, Ordering::Release);
+    if width > 0 && height > 0 {
+        WIDTH.store(width, Ordering::Release);
+        HEIGHT.store(height, Ordering::Release);
+    }
 }
 
 #[no_mangle]
@@ -299,6 +333,9 @@ pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeOnResume(
     _env: *mut c_void,
     _class: *mut c_void,
 ) {
+    if !GL_CTX.load(Ordering::Acquire).is_null() {
+        RUNNING.store(true, Ordering::Release);
+    }
 }
 
 #[no_mangle]
@@ -397,29 +434,51 @@ pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeOnFrame(
         }
         let ctx = &mut *ctx_ptr;
 
-        let batch_ptr = BATCH.load(Ordering::Acquire);
-        if batch_ptr.is_null() {
-            if let Err(_) = ctx.make_current() {
+        if NEED_MAKE_CURRENT.swap(false, Ordering::AcqRel) {
+            if let Err(e) = ctx.make_current() {
+                logfox!("ZAVOGLES", "ERROR: make_current failed: {}", e);
+                NEED_MAKE_CURRENT.store(true, Ordering::Release);
                 return;
             }
             ctx.setup_gl_state();
+        }
 
-            if let Ok(batch) = BatchRenderer::<2048, 3072>::new() {
-                BATCH_STORAGE.write(batch);
-                BATCH.store(BATCH_STORAGE.as_mut_ptr(), Ordering::Release);
+        let w_i32 = WIDTH.load(Ordering::Acquire);
+        let h_i32 = HEIGHT.load(Ordering::Acquire);
+        if w_i32 <= 0 || h_i32 <= 0 {
+            return;
+        }
+        let w = w_i32 as f32;
+        let h = h_i32 as f32;
+
+        if BATCH.load(Ordering::Acquire).is_null() {
+            match BatchRenderer::<2048, 3072>::new() {
+                Ok(batch) => {
+                    BATCH_STORAGE.write(batch);
+                    BATCH.store(BATCH_STORAGE.as_mut_ptr(), Ordering::Release);
+                }
+                Err(e) => {
+                    logfox!("ZAVOGLES", "ERROR: BatchRenderer failed: {}", e);
+                    return;
+                }
             }
+        }
 
-            if let Ok(tex) = Texture::new() {
-                SCREEN_TEX_STORAGE.write(tex);
-                SCREEN_TEX.store(SCREEN_TEX_STORAGE.as_mut_ptr(), Ordering::Release);
+        if SCREEN_TEX.load(Ordering::Acquire).is_null() {
+            match Texture::new() {
+                Ok(tex) => {
+                    SCREEN_TEX_STORAGE.write(tex);
+                    SCREEN_TEX.store(SCREEN_TEX_STORAGE.as_mut_ptr(), Ordering::Release);
+                }
+                Err(e) => {
+                    logfox!("ZAVOGLES", "ERROR: SCREEN_TEX failed: {}", e);
+                }
             }
         }
 
         let batch = &mut *BATCH.load(Ordering::Acquire);
-        let w = WIDTH.load(Ordering::Acquire) as f32;
-        let h = HEIGHT.load(Ordering::Acquire) as f32;
 
-        ctx.update_viewport(w as i32, h as i32);
+        ctx.update_viewport(w_i32, h_i32);
         ctx.clear();
 
         if APP_MODE.load(Ordering::Acquire) == 0 {
@@ -479,7 +538,9 @@ pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeOnFrame(
             }
 
             if RUNNING.load(Ordering::Acquire) {
-                let _ = ctx.swap_buffers();
+                if let Err(e) = ctx.swap_buffers() {
+                    logfox!("ZAVOGLES", "ERROR: swap_buffers: {}", e);
+                }
             }
             return;
         }
@@ -592,7 +653,9 @@ pub extern "C" fn Java_com_versonr7_a2600app_A2600Activity_nativeOnFrame(
         }
 
         if RUNNING.load(Ordering::Acquire) {
-            let _ = ctx.swap_buffers();
+            if let Err(e) = ctx.swap_buffers() {
+                logfox!("ZAVOGLES", "ERROR: swap_buffers: {}", e);
+            }
         }
     }
 }

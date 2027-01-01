@@ -200,9 +200,12 @@ public class A2600Activity extends Activity implements SurfaceHolder.Callback {
     protected void onResume() {
         super.onResume();
         nativeOnResume();
-        if (surfaceValid) {                 // ✅ pause بدون هدم السطح → أعد البناء
-            nativeOnSurfaceCreated(surfaceView.getHolder().getSurface());
-            startRenderThread();
+        if (surfaceValid && surfaceView != null) { // ✅ pause بدون هدم السطح → أعد البناء
+            Surface s = surfaceView.getHolder().getSurface();
+            if (s != null && s.isValid()) {
+                nativeOnSurfaceCreated(s);
+                startRenderThread();
+            }
         }
     }
 
