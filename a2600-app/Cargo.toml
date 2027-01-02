@@ -25,6 +25,7 @@ libc = "0.2"
 package = "com.versonr7.a2600app"
 build_targets = ["aarch64-linux-android"]
 java_sources = "java"
+resources = "res"
 
 [package.metadata.android.sdk]
 min_sdk_version = 28
@@ -32,6 +33,7 @@ target_sdk_version = 35
 
 [package.metadata.android.application]
 label = "ZAE-A2600"
+icon = "@mipmap/ic_launcher"
 debuggable = true
 
 [[package.metadata.android.application.activity]]
